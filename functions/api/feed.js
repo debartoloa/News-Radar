@@ -1,34 +1,48 @@
 /**
  * Cloudflare Pages Function: GET /api/feed
- * Aggregatore RSS & HTML Scraper server-side (V8 runtime).
- * Supporta format=json (per PWA) e format=html (SSR).
+ * Se autenticato (Bearer <sessionToken>), carica i progetti privati da NEWS_RADAR_KV.
+ * Altrimenti usa il template pubblico da projects.config.json.
  */
 
 import {
   ENGINE_VERSION,
+  loadDefaultProjects,
   runFeedPipeline,
   renderHtmlSummary,
   errorResponse,
 } from '../_lib/feedEngine.js';
+import { getKvClient, getAuthenticatedUsername } from '../_lib/kvStore.js';
 
 export async function onRequestGet(context) {
   const { request, env } = context;
   const url = new URL(request.url);
+  const kv = getKvClient(env);
 
   const projectParam = (url.searchParams.get('project') || '').trim();
   const formatParam = (url.searchParams.get('format') || 'json').toLowerCase();
   const hoursParam = (url.searchParams.get('hours') || (formatParam === 'html' ? '72' : 'all')).toLowerCase();
 
+  let projects = [];
+  let username = '';
+
+  const authUsername = await getAuthenticatedUsername(request, kv);
+  if (authUsername) {
+    username = authUsername;
+    projects = await kv.getJson(`projects:${authUsername}`, []);
+  } else {
+    try {
+      projects = await loadDefaultProjects(request, env);
+    } catch (err) {
+      return errorResponse(formatParam, 500, err.message);
+    }
+  }
+
   const result = await runFeedPipeline({
-    request,
-    env,
+    projects,
     projectParam,
     hoursParam,
+    username,
   });
-
-  if (!result.ok) {
-    return errorResponse(formatParam, result.status, result.error);
-  }
 
   if (formatParam === 'html') {
     const html = renderHtmlSummary(result);
@@ -36,13 +50,15 @@ export async function onRequestGet(context) {
       status: 200,
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'public, max-age=120',
+        'Cache-Control': 'no-store',
       },
     });
   }
 
   const payload = {
     version: ENGINE_VERSION,
+    kvAvailable: kv.available,
+    username: username || null,
     generatedAt: new Date(result.nowMs).toISOString(),
     generatedAtRome: result.generatedAtRome,
     filter: {
@@ -63,7 +79,7 @@ export async function onRequestGet(context) {
     status: 200,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'public, max-age=120',
+      'Cache-Control': 'no-store',
     },
   });
 }

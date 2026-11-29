@@ -1,8 +1,6 @@
-# News Radar — PWA & SSR Aggregator (`v0.1.0`)
+# News Radar — Piattaforma Open-Source Multi-Utente (PWA + SSR) (`v0.3.0`)
 
-Aggregatore multi-sito composto da:
-1. **PWA mobile-first** installabile su iOS, Android e Desktop (`public/`).
-2. **Cloudflare Pages Function SSR** (`functions/api/feed.js`) che espone un endpoint `/api/feed` sia in **JSON** (per la PWA) sia in **HTML5 semantico server-side** (leggibile direttamente da **Gemini** e crawler senza JavaScript).
+**News Radar** è una piattaforma open-source per **Cloudflare Pages + Cloudflare KV** che permette a ogni utente di registrarsi, salvare i propri siti/feed RSS/regole di scraping nel cloud e consultare le novità sia dalla **PWA mobile-first** sia tramite un endpoint **HTML5 SSR privato** (`/riepilogo?token=...`) leggibile direttamente da **Gemini** e crawler esterni senza JavaScript.
 
 ---
 
@@ -12,22 +10,28 @@ Aggregatore multi-sito composto da:
 News-Radar/
 ├── functions/
 │   ├── _lib/
-│   │   └── feedEngine.js            # Motore condiviso RSS/Scrape/SSR
+│   │   ├── feedEngine.js            # Motore condiviso RSS/Scrape/SSR
+│   │   └── kvStore.js               # Helper Cloudflare KV + fallback locale + Web Crypto
 │   ├── api/
-│   │   └── feed.js                  # Endpoint JSON/HTML (/api/feed)
-│   └── riepilogo.js                 # Endpoint SSR pulito per AI/Crawler (/riepilogo)
+│   │   ├── auth.js                  # POST /api/auth (register, login, logout)
+│   │   ├── feed.js                  # GET /api/feed (JSON/HTML autenticato o pubblico)
+│   │   ├── projects.js              # GET & PUT /api/projects (sync KV utente)
+│   │   └── projects/
+│   │       └── rotate-token.js      # POST /api/projects/rotate-token
+│   └── riepilogo.js                 # GET /riepilogo?token=<ssrToken> (SSR per Gemini)
 ├── public/
 │   ├── .well-known/
 │   │   └── assetlinks.json          # Predisposizione Android TWA
-│   ├── index.html                   # Entry point PWA
-│   ├── app.js                       # Logica client-side + FSM + Config UI
-│   ├── style.css                    # Stili mobile-first + iOS Safe Area
-│   ├── projects.config.json         # Configurazione centralizzata progetti/sorgenti
+│   ├── index.html                   # Entry point PWA (Auth + Dashboard)
+│   ├── app.js                       # Logica client-side + FSM + Sync KV
+│   ├── style.css                    # UI Touch Design System
+│   ├── projects.config.json         # Template neutro pubblico (esempio disattivato)
 │   ├── manifest.json                # Manifest PWA
 │   ├── sw.js                        # Service Worker (Network-First)
-│   ├── icon-192.png                 # Icona PWA 192x192
-│   └── icon-512.png                 # Icona PWA 512x512
-├── wrangler.toml                    # Configurazione Cloudflare Pages
+│   ├── icon-192.png
+│   └── icon-512.png
+├── index.html                       # Redirect GitHub Pages -> ./public/
+├── wrangler.toml                    # Configurazione Cloudflare Pages + KV binding
 ├── CHANGELOG.md
 ├── README.md
 └── .gitignore
@@ -35,41 +39,42 @@ News-Radar/
 
 ---
 
-## Test in Locale
+## Guida al Deploy su Cloudflare Pages + KV (Step-by-Step)
 
-Assicurati di avere Node.js installato, quindi avvia il server locale Cloudflare Pages (che serve sia i file statici in `public/` sia la Function `/api/feed`):
+Chiunque cloni o forki questo repository può attivarlo gratuitamente in 3 passaggi:
 
-```bash
-npx wrangler pages dev public
-```
+### 1. Crea un Namespace KV su Cloudflare
+1. Accedi alla **Cloudflare Dashboard** → **Storage & Databases** → **KV**.
+2. Clicca **Create a namespace** e chiamalo `NEWS_RADAR_KV`.
 
-Una volta avviato:
-- **PWA:** `http://localhost:8788/`
-- **Riepilogo SSR Ufficiale per Gemini / Crawler AI (consigliato):** `http://localhost:8788/riepilogo`
-  - Aggrega automaticamente tutti i progetti con `attivo: true` nelle ultime **72 ore** (senza prefisso `/api/` né parametri obbligatori).
-  - Supporta comunque parametri opzionali: `?project=<id>&hours=<24|48|72|all>`.
-- **Endpoint JSON (usato dalla PWA):** `http://localhost:8788/api/feed?project=polo-liceale-cv&hours=72&format=json`
-
----
-
-## Endpoint Ufficiale per Gemini / Assistenti AI
-
-Quando configuri un Gem, un'azione o chiedi a Gemini di leggere le novità del giorno/weekend, usa l'URL pulito senza `/api/`:
-
-```text
-https://<tuo-dominio>.pages.dev/riepilogo
-```
-
----
-
-## Deploy Automatico su Cloudflare Pages (da GitHub)
-
-1. Crea un repository su GitHub e fai il push di questa cartella.
-2. Accedi a **Cloudflare Dashboard** → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
-3. Seleziona il repository e imposta:
+### 2. Collega il Repository e il Binding KV su Cloudflare Pages
+1. Vai su **Workers & Pages** → **Create** → **Pages** → **Connect to Git** e seleziona il tuo repository `News-Radar`.
+2. Imposta:
    - **Framework preset:** `None`
    - **Build command:** *(lascia vuoto)*
    - **Build output directory:** `public`
-4. Clicca **Save and Deploy**.
+3. Dopo il primo deploy, vai in **Settings** → **Functions** → **KV namespace bindings**:
+   - **Variable name:** `NEWS_RADAR_KV`
+   - **KV namespace:** seleziona `NEWS_RADAR_KV` (per Production e Preview).
+4. Esegui un nuovo deploy (o un commit) affinché il binding diventi attivo.
 
-Ogni push su `main` aggiornerà automaticamente sia la PWA sia la Function `/api/feed`.
+### 3. Crea il Tuo Account e Configura i Siti
+1. Apri l'app pubblicata su `https://<tuo-progetto>.pages.dev/`.
+2. Clicca **Crea Account**, scegli `username` e `password/PIN`.
+3. Vai nella scheda **Gestione Siti**, aggiungi i tuoi progetti e sorgenti (`rss` o `scrape`): verranno salvati istantaneamente nel tuo spazio privato su Cloudflare KV.
+4. Copia il tuo **Link Privato per Assistenti AI (Gemini)**:
+   ```text
+   https://<tuo-progetto>.pages.dev/riepilogo?token=<il-tuo-ssrToken>
+   ```
+
+---
+
+## Test in Locale
+
+Puoi avviare l'intero stack (PWA + Functions + emulazione KV locale) con:
+
+```bash
+npx wrangler pages dev public --kv NEWS_RADAR_KV
+```
+
+Se avviato senza `--kv NEWS_RADAR_KV`, l'app utilizza automaticamente una memoria temporanea locale mostrando un avviso diagnostico in UI.

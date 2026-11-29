@@ -3,7 +3,7 @@
  * delle notizie e circolari (Cloudflare Pages Functions V8 runtime).
  */
 
-export const ENGINE_VERSION = '0.2.0';
+export const ENGINE_VERSION = '0.3.0';
 const FETCH_TIMEOUT_MS = 12000;
 
 const DESKTOP_HEADERS = {
@@ -14,22 +14,20 @@ const DESKTOP_HEADERS = {
   'Cache-Control': 'no-cache',
 };
 
-/**
- * Esegue la pipeline completa: lettura config, fetch parallelo, filtro temporale e ordinamento.
- */
-export async function runFeedPipeline({ request, env, projectParam = '', hoursParam = 'all' }) {
-  let config;
-  try {
-    const configRes = await env.ASSETS.fetch(new URL('/projects.config.json', request.url));
-    if (!configRes.ok) {
-      return { ok: false, status: 500, error: `Impossibile leggere projects.config.json (HTTP ${configRes.status})` };
-    }
-    config = await configRes.json();
-  } catch (err) {
-    return { ok: false, status: 500, error: `Errore parsing projects.config.json: ${err.message}` };
+export async function loadDefaultProjects(request, env) {
+  const configRes = await env.ASSETS.fetch(new URL('/projects.config.json', request.url));
+  if (!configRes.ok) {
+    throw new Error(`Impossibile leggere projects.config.json (HTTP ${configRes.status})`);
   }
+  const config = await configRes.json();
+  return Array.isArray(config.progetti) ? config.progetti : [];
+}
 
-  const allProjects = Array.isArray(config.progetti) ? config.progetti : [];
+/**
+ * Esegue la pipeline completa: filtro progetti, fetch parallelo, filtro temporale e ordinamento.
+ */
+export async function runFeedPipeline({ projects, projectParam = '', hoursParam = 'all', username = '' }) {
+  const allProjects = Array.isArray(projects) ? projects : [];
   const targetProjects =
     projectParam && projectParam !== 'all'
       ? allProjects.filter((p) => p.id === projectParam)
@@ -37,9 +35,17 @@ export async function runFeedPipeline({ request, env, projectParam = '', hoursPa
 
   if (targetProjects.length === 0) {
     return {
-      ok: false,
-      status: 404,
-      error: projectParam ? `Progetto "${projectParam}" non trovato o non configurato.` : 'Nessun progetto attivo trovato.',
+      ok: true,
+      nowMs: Date.now(),
+      generatedAtRome: formatRomeDate(Date.now()),
+      username,
+      projects: [],
+      projectParam: projectParam || 'all',
+      hoursParam,
+      items: [],
+      priorityItems: [],
+      diagnostics: [],
+      failedDiagnostics: [],
     };
   }
 
@@ -86,6 +92,7 @@ export async function runFeedPipeline({ request, env, projectParam = '', hoursPa
     ok: true,
     nowMs,
     generatedAtRome: formatRomeDate(nowMs),
+    username,
     projects: targetProjects,
     projectParam: projectParam || 'all',
     hoursParam,
@@ -354,6 +361,7 @@ async function parseHtmlWithRewriter(response, source) {
  * ========================================================================== */
 
 export function renderHtmlSummary({
+  username = '',
   projects,
   hoursParam,
   items,
@@ -362,7 +370,7 @@ export function renderHtmlSummary({
   failedDiagnostics,
   generatedAtRome,
 }) {
-  const projectNames = projects.map((p) => escapeHtml(p.nome)).join(' · ');
+  const projectNames = projects.length > 0 ? projects.map((p) => escapeHtml(p.nome)).join(' · ') : 'Nessun progetto attivo';
   const hoursLabel = hoursParam === 'all' ? 'Tutte le date' : `Ultime ${escapeHtml(hoursParam)} ore`;
 
   const renderItem = (item) => {
@@ -444,8 +452,9 @@ export function renderHtmlSummary({
 </head>
 <body>
   <header>
-    <h1>Riepilogo News Radar</h1>
+    <h1>Riepilogo News Radar${username ? ` — @${escapeHtml(username)}` : ''}</h1>
     <p class="subtitle">
+      ${username ? `<strong>Profilo:</strong> @${escapeHtml(username)} | ` : ''}
       <strong>Progetti:</strong> ${projectNames} |
       <strong>Finestra:</strong> ${hoursLabel} |
       <strong>Pubblicazioni trovate:</strong> ${items.length} (${priorityItems.length} prioritarie) |

@@ -1,7 +1,7 @@
-const APP_VERSION = 'v0.1.1';
-const LOCAL_STORAGE_KEY = 'news_radar_config_v1';
+const APP_VERSION = 'v0.3.0';
+const SESSION_KEY = 'news_radar_session_v1';
+const GUEST_STORAGE_KEY = 'news_radar_guest_config_v1';
 
-// Macchina a Stati Finiti (FSM) esplicita per il ciclo di vita dell'app
 const APP_STATES = Object.freeze({
   IDLE: 'IDLE',
   LOADING: 'LOADING',
@@ -11,8 +11,10 @@ const APP_STATES = Object.freeze({
 
 const state = {
   fsm: APP_STATES.IDLE,
+  authMode: 'login', // 'login' | 'register'
+  session: null, // { username, sessionToken, ssrToken, guest }
   activeTab: 'feed',
-  config: { version: '0.1.0', progetti: [] },
+  projects: [],
   items: [],
   diagnostics: [],
   filters: {
@@ -25,6 +27,22 @@ const state = {
 
 const dom = {
   versionBadge: document.getElementById('app-version-badge'),
+  headerUserBadge: document.getElementById('header-user-badge'),
+  headerAuthActions: document.getElementById('header-auth-actions'),
+  mainTabs: document.getElementById('main-tabs'),
+  kvWarningBanner: document.getElementById('kv-warning-banner'),
+  authScreen: document.getElementById('auth-screen'),
+  dashboardScreen: document.getElementById('dashboard-screen'),
+  authTabLogin: document.getElementById('auth-tab-login'),
+  authTabRegister: document.getElementById('auth-tab-register'),
+  authForm: document.getElementById('auth-form'),
+  authUsername: document.getElementById('auth-username'),
+  authPassword: document.getElementById('auth-password'),
+  authError: document.getElementById('auth-error'),
+  authSubmitBtn: document.getElementById('auth-submit-btn'),
+  authSubmitLabel: document.getElementById('auth-submit-label'),
+  btnGuestMode: document.getElementById('btn-guest-mode'),
+  btnLogout: document.getElementById('btn-logout'),
   btnRefresh: document.getElementById('btn-refresh'),
   btnRetry: document.getElementById('btn-retry'),
   tabButtons: document.querySelectorAll('.tab-btn'),
@@ -41,10 +59,17 @@ const dom = {
   errorState: document.getElementById('error-state'),
   errorMessage: document.getElementById('error-message'),
   feedList: document.getElementById('feed-list'),
+  geminiTokenCard: document.getElementById('gemini-token-card'),
+  geminiPrivateUrl: document.getElementById('gemini-private-url'),
+  btnCopyGeminiUrl: document.getElementById('btn-copy-gemini-url'),
+  btnRotateToken: document.getElementById('btn-rotate-token'),
+  cloudSyncStatus: document.getElementById('cloud-sync-status'),
+  configStorageDesc: document.getElementById('config-storage-desc'),
   projectsConfigList: document.getElementById('projects-config-list'),
   btnAddProject: document.getElementById('btn-add-project'),
   btnExportJson: document.getElementById('btn-export-json'),
-  btnResetLocal: document.getElementById('btn-reset-local'),
+  btnImportJson: document.getElementById('btn-import-json'),
+  inputImportFile: document.getElementById('input-import-file'),
   exportFeedback: document.getElementById('export-feedback'),
 };
 
@@ -67,10 +92,7 @@ async function init() {
   dom.versionBadge.textContent = APP_VERSION;
   registerServiceWorker();
   bindEvents();
-  await loadConfiguration();
-  populateProjectSelector();
-  renderConfigTab();
-  await fetchFeed();
+  restoreSession();
 }
 
 function registerServiceWorker() {
@@ -82,6 +104,12 @@ function registerServiceWorker() {
 }
 
 function bindEvents() {
+  dom.authTabLogin.addEventListener('click', () => setAuthMode('login'));
+  dom.authTabRegister.addEventListener('click', () => setAuthMode('register'));
+  dom.authForm.addEventListener('submit', handleAuthSubmit);
+  dom.btnGuestMode.addEventListener('click', enterGuestMode);
+  dom.btnLogout.addEventListener('click', handleLogout);
+
   dom.tabButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.tab;
@@ -119,48 +147,265 @@ function bindEvents() {
     renderFeedList();
   });
 
+  dom.btnCopyGeminiUrl.addEventListener('click', () => {
+    navigator.clipboard.writeText(dom.geminiPrivateUrl.textContent);
+    showFeedback('Link privato per Gemini copiato negli appunti!');
+  });
+
+  dom.btnRotateToken.addEventListener('click', handleRotateToken);
   dom.btnAddProject.addEventListener('click', handleAddProject);
   dom.btnExportJson.addEventListener('click', handleExportJson);
-  dom.btnResetLocal.addEventListener('click', handleResetLocal);
+  dom.btnImportJson.addEventListener('click', () => dom.inputImportFile.click());
+  dom.inputImportFile.addEventListener('change', handleImportFile);
 }
 
-async function loadConfiguration() {
-  let remoteConfig = { version: '0.1.0', progetti: [] };
-  try {
-    const res = await fetch(`./projects.config.json?t=${Date.now()}`);
-    if (res.ok) {
-      remoteConfig = await res.json();
-    }
-  } catch (err) {
-    console.warn('Impossibile leggere projects.config.json remoto:', err);
-  }
+/* ============================================================================
+ * AUTENTICAZIONE & SESSIONE
+ * ========================================================================== */
 
-  const localRaw = localStorage.getItem(LOCAL_STORAGE_KEY);
-  if (localRaw) {
+function setAuthMode(mode) {
+  state.authMode = mode;
+  const isLogin = mode === 'login';
+  dom.authTabLogin.classList.toggle('selected', isLogin);
+  dom.authTabLogin.setAttribute('aria-pressed', String(isLogin));
+  dom.authTabRegister.classList.toggle('selected', !isLogin);
+  dom.authTabRegister.setAttribute('aria-pressed', String(!isLogin));
+  dom.authSubmitLabel.textContent = isLogin ? 'Accedi al Profilo' : 'Crea Nuovo Account';
+  dom.authError.classList.add('hidden');
+}
+
+async function handleAuthSubmit(e) {
+  e.preventDefault();
+  dom.authError.classList.add('hidden');
+  dom.authSubmitBtn.disabled = true;
+
+  const username = dom.authUsername.value.trim();
+  const password = dom.authPassword.value;
+
+  try {
+    const res = await fetch('./api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: state.authMode, username, password }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Errore HTTP ${res.status}`);
+    }
+
+    updateKvWarning(data.kvAvailable);
+    state.session = {
+      username: data.username,
+      sessionToken: data.sessionToken,
+      ssrToken: data.ssrToken,
+      guest: false,
+    };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+    dom.authPassword.value = '';
+    await enterDashboard();
+  } catch (err) {
+    dom.authError.textContent = err.message;
+    dom.authError.classList.remove('hidden');
+  } finally {
+    dom.authSubmitBtn.disabled = false;
+  }
+}
+
+async function enterGuestMode() {
+  state.session = { username: 'ospite', sessionToken: '', ssrToken: '', guest: true };
+  await enterDashboard();
+}
+
+function restoreSession() {
+  const raw = localStorage.getItem(SESSION_KEY);
+  if (raw) {
     try {
-      const localConfig = JSON.parse(localRaw);
-      if (Array.isArray(localConfig.progetti)) {
-        state.config = localConfig;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.sessionToken) {
+        state.session = parsed;
+        enterDashboard();
         return;
       }
     } catch {
-      localStorage.removeItem(LOCAL_STORAGE_KEY);
+      localStorage.removeItem(SESSION_KEY);
     }
   }
-
-  state.config = remoteConfig;
+  showAuthScreen();
 }
 
-function saveLocalConfig() {
-  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state.config, null, 2));
+function showAuthScreen() {
+  dom.authScreen.classList.remove('hidden');
+  dom.dashboardScreen.classList.add('hidden');
+  dom.headerAuthActions.classList.add('hidden');
+  dom.mainTabs.classList.add('hidden');
+  dom.headerUserBadge.classList.add('hidden');
+}
+
+async function handleLogout() {
+  if (state.session && !state.session.guest && state.session.sessionToken) {
+    fetch('./api/auth', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${state.session.sessionToken}`,
+      },
+      body: JSON.stringify({ action: 'logout' }),
+    }).catch(() => {});
+  }
+  localStorage.removeItem(SESSION_KEY);
+  state.session = null;
+  state.projects = [];
+  state.items = [];
+  showAuthScreen();
+}
+
+async function enterDashboard() {
+  dom.authScreen.classList.add('hidden');
+  dom.dashboardScreen.classList.remove('hidden');
+  dom.headerAuthActions.classList.remove('hidden');
+  dom.mainTabs.classList.remove('hidden');
+
+  dom.headerUserBadge.textContent = state.session.guest ? 'Ospite (Locale)' : `@${state.session.username}`;
+  dom.headerUserBadge.classList.remove('hidden');
+
+  await loadUserProjects();
+  populateProjectSelector();
+  renderGeminiTokenBox();
+  renderConfigTab();
+  await fetchFeed();
+}
+
+function updateKvWarning(kvAvailable) {
+  if (kvAvailable === false) {
+    dom.kvWarningBanner.classList.remove('hidden');
+  } else {
+    dom.kvWarningBanner.classList.add('hidden');
+  }
+}
+
+/* ============================================================================
+ * CARICAMENTO & SALVATAGGIO PROGETTI (CLOUDFLARE KV o OSPITE LOCALE)
+ * ========================================================================== */
+
+async function loadUserProjects() {
+  if (state.session.guest) {
+    dom.configStorageDesc.textContent = 'Modalità Ospite: i progetti sono salvati solo in questo browser (localStorage).';
+    const raw = localStorage.getItem(GUEST_STORAGE_KEY);
+    if (raw) {
+      try {
+        state.projects = JSON.parse(raw);
+        return;
+      } catch {
+        localStorage.removeItem(GUEST_STORAGE_KEY);
+      }
+    }
+    try {
+      const res = await fetch(`./projects.config.json?t=${Date.now()}`);
+      if (res.ok) {
+        const data = await res.json();
+        state.projects = Array.isArray(data.progetti) ? data.progetti : [];
+      }
+    } catch {
+      state.projects = [];
+    }
+    return;
+  }
+
+  dom.configStorageDesc.textContent = 'Ogni modifica viene sincronizzata automaticamente sul cloud (Cloudflare KV).';
+  try {
+    const res = await fetch('./api/projects', {
+      headers: { Authorization: `Bearer ${state.session.sessionToken}` },
+    });
+    if (res.status === 401) {
+      await handleLogout();
+      return;
+    }
+    const data = await res.json();
+    updateKvWarning(data.kvAvailable);
+    state.projects = Array.isArray(data.projects) ? data.projects : [];
+    if (data.ssrToken) {
+      state.session.ssrToken = data.ssrToken;
+      localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+    }
+  } catch (err) {
+    showFeedback(`Errore caricamento progetti dal cloud: ${err.message}`, true);
+  }
+}
+
+async function saveUserProjects() {
   populateProjectSelector();
   renderConfigTab();
+
+  if (state.session.guest) {
+    localStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(state.projects));
+    showSyncStatus('Salvato localmente ✓');
+    return;
+  }
+
+  showSyncStatus('Salvataggio nel cloud...');
+  try {
+    const res = await fetch('./api/projects', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${state.session.sessionToken}`,
+      },
+      body: JSON.stringify({ projects: state.projects }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    updateKvWarning(data.kvAvailable);
+    showSyncStatus('Salvato nel cloud ✓');
+  } catch (err) {
+    showFeedback(`Errore salvataggio cloud: ${err.message}`, true);
+  }
 }
+
+function showSyncStatus(text) {
+  dom.cloudSyncStatus.textContent = text;
+  dom.cloudSyncStatus.classList.remove('hidden');
+}
+
+function renderGeminiTokenBox() {
+  if (state.session.guest || !state.session.ssrToken) {
+    dom.geminiTokenCard.classList.add('hidden');
+    return;
+  }
+  const url = `${window.location.origin}/riepilogo?token=${encodeURIComponent(state.session.ssrToken)}`;
+  dom.geminiPrivateUrl.textContent = url;
+  dom.geminiTokenCard.classList.remove('hidden');
+}
+
+async function handleRotateToken() {
+  if (!confirm('Rigenerare il token privato? Il vecchio link smetterà di funzionare subito.')) return;
+  dom.btnRotateToken.disabled = true;
+  try {
+    const res = await fetch('./api/projects/rotate-token', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${state.session.sessionToken}` },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    state.session.ssrToken = data.ssrToken;
+    localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
+    renderGeminiTokenBox();
+    showFeedback('Nuovo token privato generato!');
+  } catch (err) {
+    showFeedback(`Errore rigenerazione token: ${err.message}`, true);
+  } finally {
+    dom.btnRotateToken.disabled = false;
+  }
+}
+
+/* ============================================================================
+ * FEED & FILTRI
+ * ========================================================================== */
 
 function populateProjectSelector() {
   const current = state.filters.project;
   dom.selectProject.innerHTML = '<option value="all">Tutti i progetti attivi</option>';
-  for (const p of state.config.progetti) {
+  for (const p of state.projects) {
     const opt = document.createElement('option');
     opt.value = p.id;
     opt.textContent = p.attivo ? p.nome : `${p.nome} (disattivato)`;
@@ -180,15 +425,21 @@ async function fetchFeed(bypassCache = false) {
   });
   if (bypassCache) params.set('_t', String(Date.now()));
 
+  const headers = {};
+  if (!state.session.guest && state.session.sessionToken) {
+    headers.Authorization = `Bearer ${state.session.sessionToken}`;
+  }
+
   try {
-    const res = await fetch(`/api/feed?${params.toString()}`, {
+    const res = await fetch(`./api/feed?${params.toString()}`, {
+      headers,
       cache: bypassCache ? 'no-store' : 'default',
     });
 
     if (!res.ok) {
       if (res.status === 404 && window.location.hostname.endsWith('github.io')) {
         throw new Error(
-          'Endpoint /api/feed non disponibile su GitHub Pages (host statico). Per il feed live e il rendering SSR di Gemini usa Cloudflare Pages oppure in locale: npx wrangler pages dev public. La scheda "Gestione Siti" funziona comunque anche qui.'
+          'Backend /api/feed non disponibile su GitHub Pages (host statico). Per l’uso completo multi-utente con KV pubblica su Cloudflare Pages.'
         );
       }
       const errBody = await res.json().catch(() => ({}));
@@ -196,6 +447,7 @@ async function fetchFeed(bypassCache = false) {
     }
 
     const data = await res.json();
+    updateKvWarning(data.kvAvailable);
     state.items = Array.isArray(data.items) ? data.items : [];
     state.diagnostics = Array.isArray(data.diagnostics) ? data.diagnostics : [];
     dom.lastUpdated.textContent = data.generatedAtRome ? `Aggiornato: ${data.generatedAtRome}` : '';
@@ -216,7 +468,7 @@ function renderDiagnostics() {
   }
 
   dom.diagnosticsBanner.innerHTML = `
-    <strong>⚠️ Alcune sorgenti hanno restituito errore (${failed.length}):</strong>
+    <strong>Alcune sorgenti hanno restituito errore (${failed.length}):</strong>
     <ul>
       ${failed
         .map(
@@ -248,7 +500,11 @@ function renderFeedList() {
   if (visible.length === 0) {
     dom.feedList.innerHTML = `
       <div class="state-box">
-        <p class="muted">Nessuna pubblicazione trovata con i filtri attuali.</p>
+        <p class="muted">${
+          state.projects.length === 0
+            ? 'Nessun sito configurato. Vai nella scheda "Gestione Siti" per aggiungere la tua prima fonte!'
+            : 'Nessuna pubblicazione trovata con i filtri attuali.'
+        }</p>
       </div>
     `;
     return;
@@ -272,7 +528,7 @@ function renderFeedList() {
             <span class="badge badge-project">${escapeHtml(item.projectName)}</span>
             ${
               item.isPriority
-                ? `<span class="badge badge-priority">⭐ ${escapeHtml((item.matchedKeywords || []).join(', '))}</span>`
+                ? `<span class="badge badge-priority">Priorità: ${escapeHtml((item.matchedKeywords || []).join(', '))}</span>`
                 : ''
             }
             ${(item.categories || [])
@@ -292,19 +548,18 @@ function renderFeedList() {
 }
 
 /* ============================================================================
- * TAB CONFIGURA (CRUD locale + Export JSON + Link Gemini)
+ * GESTIONE SITI (CRUD + EXPORT / IMPORT)
  * ========================================================================== */
 
 function renderConfigTab() {
-  const origin = window.location.origin;
-  if (state.config.progetti.length === 0) {
-    dom.projectsConfigList.innerHTML = '<div class="state-box"><p class="muted">Nessun progetto configurato.</p></div>';
+  if (state.projects.length === 0) {
+    dom.projectsConfigList.innerHTML =
+      '<div class="state-box"><p class="muted">Nessun progetto configurato. Clicca "Aggiungi Nuovo Sito / Progetto" per iniziare.</p></div>';
     return;
   }
 
-  dom.projectsConfigList.innerHTML = state.config.progetti
+  dom.projectsConfigList.innerHTML = state.projects
     .map((p, pIdx) => {
-      const geminiUrl = `${origin}/riepilogo?project=${encodeURIComponent(p.id)}`;
       const sourcesHtml = (p.sorgenti || [])
         .map(
           (s, sIdx) => `
@@ -351,14 +606,6 @@ function renderConfigTab() {
               </button>
             </div>
           </div>
-
-          <div class="gemini-link-box">
-            <span><strong>Link Gemini SSR:</strong> <code>${escapeHtml(geminiUrl)}</code></span>
-            <button type="button" class="btn-secondary btn-sm" data-action="copy-gemini" data-url="${escapeHtml(
-              geminiUrl
-            )}">Copia</button>
-          </div>
-
           <div>${sourcesHtml || '<p class="muted">Nessuna sorgente configurata.</p>'}</div>
         </div>
       `;
@@ -370,34 +617,28 @@ function renderConfigTab() {
   });
 }
 
-function handleConfigAction(btn) {
+async function handleConfigAction(btn) {
   const action = btn.dataset.action;
   const pIdx = Number(btn.dataset.p);
   const sIdx = Number(btn.dataset.s);
 
-  if (action === 'copy-gemini') {
-    navigator.clipboard.writeText(btn.dataset.url);
-    showFeedback('Link Gemini copiato negli appunti!');
-    return;
-  }
-
   if (action === 'toggle-proj') {
-    state.config.progetti[pIdx].attivo = !state.config.progetti[pIdx].attivo;
-    saveLocalConfig();
+    state.projects[pIdx].attivo = !state.projects[pIdx].attivo;
+    await saveUserProjects();
   } else if (action === 'del-proj') {
-    if (confirm(`Eliminare il progetto "${state.config.progetti[pIdx].nome}"?`)) {
-      state.config.progetti.splice(pIdx, 1);
-      saveLocalConfig();
+    if (confirm(`Eliminare il progetto "${state.projects[pIdx].nome}"?`)) {
+      state.projects.splice(pIdx, 1);
+      await saveUserProjects();
     }
   } else if (action === 'toggle-source') {
-    const src = state.config.progetti[pIdx].sorgenti[sIdx];
+    const src = state.projects[pIdx].sorgenti[sIdx];
     src.attivo = src.attivo === false;
-    saveLocalConfig();
+    await saveUserProjects();
   } else if (action === 'del-source') {
-    state.config.progetti[pIdx].sorgenti.splice(sIdx, 1);
-    saveLocalConfig();
+    state.projects[pIdx].sorgenti.splice(sIdx, 1);
+    await saveUserProjects();
   } else if (action === 'add-source') {
-    const nome = prompt('Nome sorgente (es. Circolari RSS):');
+    const nome = prompt('Nome sorgente (es. Feed RSS Principale):');
     if (!nome) return;
     const url = prompt('URL sorgente (es. https://.../feed/):');
     if (!url) return;
@@ -421,19 +662,19 @@ function handleConfigAction(btn) {
       };
     }
 
-    state.config.progetti[pIdx].sorgenti.push(newSource);
-    saveLocalConfig();
+    state.projects[pIdx].sorgenti.push(newSource);
+    await saveUserProjects();
   }
 }
 
-function handleAddProject() {
-  const nome = prompt('Nome del nuovo progetto:');
+async function handleAddProject() {
+  const nome = prompt('Nome del nuovo sito / progetto:');
   if (!nome) return;
   const id = nome
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-  const kwRaw = prompt('Parole chiave prioritarie separate da virgola (es. ATA, Sciopero, Bando):', '');
+  const kwRaw = prompt('Parole chiave prioritarie separate da virgola (es. Urgente, Bando, Scadenza):', '');
   const keywordsPrioritarie = kwRaw
     ? kwRaw
         .split(',')
@@ -441,35 +682,53 @@ function handleAddProject() {
         .filter(Boolean)
     : [];
 
-  state.config.progetti.push({
+  state.projects.push({
     id: id || `proj-${Date.now().toString(36)}`,
     nome: nome.trim(),
     attivo: true,
     keywordsPrioritarie,
     sorgenti: [],
   });
-  saveLocalConfig();
+  await saveUserProjects();
 }
 
-async function handleExportJson() {
-  const json = JSON.stringify(state.config, null, 2);
-  await navigator.clipboard.writeText(json);
-  showFeedback('JSON configurazione copiato! Incollalo in public/projects.config.json su GitHub.');
+function handleExportJson() {
+  const blob = new Blob([JSON.stringify({ version: '0.3.0', progetti: state.projects }, null, 2)], {
+    type: 'application/json',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `news-radar-backup-${state.session?.username || 'config'}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showFeedback('Backup JSON scaricato!');
 }
 
-async function handleResetLocal() {
-  if (!confirm('Ripristinare la configurazione predefinita da projects.config.json?')) return;
-  localStorage.removeItem(LOCAL_STORAGE_KEY);
-  await loadConfiguration();
-  populateProjectSelector();
-  renderConfigTab();
-  showFeedback('Configurazione ripristinata ai valori di default.');
+async function handleImportFile(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.progetti) ? parsed.progetti : null;
+    if (!list) throw new Error('Il file JSON non contiene un array di progetti valido.');
+    state.projects = list;
+    await saveUserProjects();
+    showFeedback(`Importati ${list.length} progetti con successo!`);
+  } catch (err) {
+    showFeedback(`Errore importazione: ${err.message}`, true);
+  } finally {
+    dom.inputImportFile.value = '';
+  }
 }
 
-function showFeedback(msg) {
+function showFeedback(msg, isError = false) {
   dom.exportFeedback.textContent = msg;
+  dom.exportFeedback.style.background = isError ? 'var(--danger-bg)' : 'var(--success-bg)';
+  dom.exportFeedback.style.color = isError ? 'var(--danger-text)' : 'var(--success-text)';
   dom.exportFeedback.classList.remove('hidden');
-  setTimeout(() => dom.exportFeedback.classList.add('hidden'), 4000);
+  setTimeout(() => dom.exportFeedback.classList.add('hidden'), 4500);
 }
 
 function escapeHtml(str) {

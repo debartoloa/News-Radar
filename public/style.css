@@ -107,7 +107,15 @@ html, body {
   line-height: 1.2;
 }
 
-.version-badge {
+.brand-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.version-badge,
+.user-badge {
   display: inline-block;
   font-size: 0.72rem;
   font-weight: 600;
@@ -116,6 +124,73 @@ html, body {
   padding: 1px 8px;
   border-radius: 999px;
   color: var(--text-muted);
+}
+
+.user-badge {
+  background: var(--primary-soft);
+  border-color: var(--primary-mid);
+  color: var(--primary);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Auth Screen */
+.auth-wrapper {
+  max-width: 480px;
+  margin: 24px auto;
+}
+
+.auth-card {
+  padding: 22px;
+}
+
+.auth-mode-grid {
+  margin: 14px 0 18px;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.error-inline {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.auth-guest-divider {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-soft);
+  display: flex;
+  flex-direction: column;
+}
+
+.config-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sync-badge {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--success-bg);
+  color: var(--success-text);
 }
 
 /* Navigazione Tab */

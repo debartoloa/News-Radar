@@ -1,9 +1,9 @@
-const CACHE_NAME = 'news-radar-v0.1.1';
+const CACHE_NAME = 'news-radar-v0.3.0';
 const STATIC_ASSETS = [
   './',
   './index.html',
-  './style.css?v=0.1.1',
-  './app.js?v=0.1.1',
+  './style.css?v=0.3.0',
+  './app.js?v=0.3.0',
   './manifest.json',
   './projects.config.json',
   './icon-192.png',

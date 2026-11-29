@@ -1,80 +1,23 @@
 {
-  "version": "0.1.0",
+  "version": "0.3.0",
   "progetti": [
     {
-      "id": "polo-liceale-cv",
-      "nome": "Polo Liceale di Castrovillari",
-      "attivo": true,
-      "keywordsPrioritarie": [
-        "ATA",
-        "Collaboratori Scolastici",
-        "Personale ATA",
-        "Assemblea",
-        "Sciopero",
-        "Contrattazione"
-      ],
-      "sorgenti": [
-        {
-          "id": "polo-circolari-rss",
-          "nome": "Circolari (RSS)",
-          "mode": "rss",
-          "attivo": true,
-          "url": "https://www.pololicealecv.edu.it/circolare/feed/"
-        },
-        {
-          "id": "polo-news-rss",
-          "nome": "Novità & News (RSS)",
-          "mode": "rss",
-          "attivo": true,
-          "url": "https://www.pololicealecv.edu.it/feed/"
-        },
-        {
-          "id": "polo-circolari-scrape",
-          "nome": "Pagina Circolari (Scrape Fallback)",
-          "mode": "scrape",
-          "attivo": false,
-          "url": "https://www.pololicealecv.edu.it/novita/le-circolari/",
-          "selectors": {
-            "item": "article, .post, .circolare-item",
-            "title": "h2 a, h3 a, .entry-title a",
-            "link": "h2 a, h3 a, .entry-title a",
-            "date": "time, .entry-date, .post-date",
-            "excerpt": ".entry-summary, .entry-content p, p"
-          }
-        }
-      ]
-    },
-    {
-      "id": "template-progetto-esempio",
-      "nome": "Esempio Comune / Ente (Template)",
+      "id": "esempio-news-pubbliche",
+      "nome": "Notizie Pubbliche (Esempio)",
       "attivo": false,
       "keywordsPrioritarie": [
+        "Urgente",
+        "Decreto",
         "Bando",
-        "Avviso",
-        "Scadenza",
-        "Concorso"
+        "Scadenza"
       ],
       "sorgenti": [
         {
-          "id": "esempio-rss",
-          "nome": "Feed RSS Principale",
+          "id": "ansa-topnews-rss",
+          "nome": "ANSA Top News (RSS Esempio)",
           "mode": "rss",
           "attivo": true,
-          "url": "https://example.com/feed/"
-        },
-        {
-          "id": "esempio-scrape",
-          "nome": "Albo / News HTML",
-          "mode": "scrape",
-          "attivo": false,
-          "url": "https://example.com/news/",
-          "selectors": {
-            "item": ".news-card",
-            "title": ".news-title",
-            "link": "a.read-more",
-            "date": ".news-date",
-            "excerpt": ".news-excerpt"
-          }
+          "url": "https://www.ansa.it/sito/notizie/topnews/topnews_rss.xml"
         }
       ]
     }

@@ -3,6 +3,17 @@
 Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.0.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.3.0] - 2026-11-29
+### Added
+- Architettura multi-utente open-source con storage privato su **Cloudflare KV** (`NEWS_RADAR_KV`) e fallback automatico in-memory per test locali senza binding KV.
+- Autenticazione utente (`POST /api/auth`: `register`, `login`, `logout`) con hash SHA-256 + salt casuale via Web Crypto API (`functions/_lib/kvStore.js`, `functions/api/auth.js`).
+- Sincronizzazione cloud progetti privati (`GET` / `PUT /api/projects`) e rotazione token SSR (`POST /api/projects/rotate-token`).
+- Endpoint `/riepilogo?token=<ssrToken>` protetto da token personale con risposta HTML `401 Unauthorized` se mancante/non valido.
+- Schermata Welcome / Login / Registrazione + Modalità Ospite locale nella PWA, con box dedicato al link privato per Gemini, export e import JSON.
+
+### Changed
+- Ripulito `public/projects.config.json` con un template neutro di esempio disattivato, rimuovendo qualsiasi dato personale o sito specifico dal repository.
+
 ## [0.2.0] - 2026-11-29
 ### Added
 - Nuovo endpoint SSR pulito `/riepilogo` (`functions/riepilogo.js`) privo di prefisso `/api/` e parametri obbligatori, ottimizzato per Gemini e crawler AI (default: tutti i progetti attivi, ultime 72 ore).
