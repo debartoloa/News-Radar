@@ -1,38 +1,38 @@
 {
-  "id": "/",
+  "id": "./",
   "name": "News Radar — Aggregatore Novità & Circolari",
   "short_name": "News Radar",
   "description": "PWA mobile-first e renderer SSR per consultare e filtrare novità e circolari da più siti configurabili.",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f8fafc",
+  "background_color": "#f1f5f9",
   "theme_color": "#1e3a8a",
   "dir": "ltr",
   "lang": "it",
   "categories": ["news", "utilities", "productivity"],
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "./icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-192.png",
+      "src": "./icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/icon-512.png",
+      "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512.png",
+      "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

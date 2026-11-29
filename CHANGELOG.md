@@ -3,6 +3,12 @@
 Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.0.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.1.1] - 2026-11-29
+### Changed
+- Riprogettata la UI secondo il `ui-touch-design-system`: gerarchia cromatica a 3 livelli (Primary CTA, Warning Ambra, Neutri Slate), icone SVG vettoriali coerenti, griglie simmetriche touch-friendly e card selezionabili con spunta.
+- Convertiti tutti i percorsi asset (`style.css`, `app.js`, `manifest.json`, `sw.js`, `projects.config.json`, icone) in percorsi relativi (`./`) per compatibilità completa sia con GitHub Pages sia con Cloudflare Pages.
+- Aggiunta diagnostica esplicita su GitHub Pages quando l'endpoint server-side `/api/feed` non è presente.
+
 ## [0.1.0] - 2026-11-29
 ### Added
 - Struttura iniziale Cloudflare Pages + Pages Functions (`functions/api/feed.js`).

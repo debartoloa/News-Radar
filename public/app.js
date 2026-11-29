@@ -1,5 +1,5 @@
-const APP_VERSION = 'v0.1.0';
-const LOCAL_STORAGE_KEY = 'agy_web_news_config_v1';
+const APP_VERSION = 'v0.1.1';
+const LOCAL_STORAGE_KEY = 'news_radar_config_v1';
 
 // Macchina a Stati Finiti (FSM) esplicita per il ciclo di vita dell'app
 const APP_STATES = Object.freeze({
@@ -33,7 +33,7 @@ const dom = {
   selectProject: document.getElementById('select-project'),
   selectHours: document.getElementById('select-hours'),
   inputSearch: document.getElementById('input-search'),
-  togglePriority: document.getElementById('toggle-priority'),
+  togglePriorityBtn: document.getElementById('toggle-priority-btn'),
   statsText: document.getElementById('stats-text'),
   lastUpdated: document.getElementById('last-updated'),
   diagnosticsBanner: document.getElementById('diagnostics-banner'),
@@ -75,7 +75,7 @@ async function init() {
 
 function registerServiceWorker() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch((err) => {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
       console.warn('Service Worker non registrato:', err);
     });
   }
@@ -112,8 +112,10 @@ function bindEvents() {
     renderFeedList();
   });
 
-  dom.togglePriority.addEventListener('change', (e) => {
-    state.filters.onlyPriority = e.target.checked;
+  dom.togglePriorityBtn.addEventListener('click', () => {
+    state.filters.onlyPriority = !state.filters.onlyPriority;
+    dom.togglePriorityBtn.classList.toggle('selected', state.filters.onlyPriority);
+    dom.togglePriorityBtn.setAttribute('aria-pressed', String(state.filters.onlyPriority));
     renderFeedList();
   });
 
@@ -125,7 +127,7 @@ function bindEvents() {
 async function loadConfiguration() {
   let remoteConfig = { version: '0.1.0', progetti: [] };
   try {
-    const res = await fetch(`/projects.config.json?t=${Date.now()}`);
+    const res = await fetch(`./projects.config.json?t=${Date.now()}`);
     if (res.ok) {
       remoteConfig = await res.json();
     }
@@ -184,6 +186,11 @@ async function fetchFeed(bypassCache = false) {
     });
 
     if (!res.ok) {
+      if (res.status === 404 && window.location.hostname.endsWith('github.io')) {
+        throw new Error(
+          'Endpoint /api/feed non disponibile su GitHub Pages (host statico). Per il feed live e il rendering SSR di Gemini usa Cloudflare Pages oppure in locale: npx wrangler pages dev public. La scheda "Gestione Siti" funziona comunque anche qui.'
+        );
+      }
       const errBody = await res.json().catch(() => ({}));
       throw new Error(errBody.error || `Errore server HTTP ${res.status}`);
     }
@@ -310,11 +317,11 @@ function renderConfigTab() {
               }</span>
               <div class="muted">${escapeHtml(s.url)}</div>
             </div>
-            <div style="display:flex; gap:6px;">
-              <button type="button" class="btn btn-secondary btn-sm" data-action="toggle-source" data-p="${pIdx}" data-s="${sIdx}">
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn-secondary btn-sm" data-action="toggle-source" data-p="${pIdx}" data-s="${sIdx}">
                 ${s.attivo !== false ? 'Disattiva' : 'Attiva'}
               </button>
-              <button type="button" class="btn btn-danger-outline btn-sm" data-action="del-source" data-p="${pIdx}" data-s="${sIdx}">
+              <button type="button" class="btn-warning-outline btn-sm" data-action="del-source" data-p="${pIdx}" data-s="${sIdx}">
                 Elimina
               </button>
             </div>
@@ -332,14 +339,14 @@ function renderConfigTab() {
                 Keywords: ${escapeHtml((p.keywordsPrioritarie || []).join(', ') || 'Nessuna')}
               </p>
             </div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <button type="button" class="btn btn-secondary btn-sm" data-action="toggle-proj" data-p="${pIdx}">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-secondary btn-sm" data-action="toggle-proj" data-p="${pIdx}">
                 ${p.attivo ? 'Disattiva' : 'Attiva'}
               </button>
-              <button type="button" class="btn btn-primary btn-sm" data-action="add-source" data-p="${pIdx}">
+              <button type="button" class="btn-secondary btn-sm" data-action="add-source" data-p="${pIdx}">
                 + Sorgente
               </button>
-              <button type="button" class="btn btn-danger-outline btn-sm" data-action="del-proj" data-p="${pIdx}">
+              <button type="button" class="btn-warning-outline btn-sm" data-action="del-proj" data-p="${pIdx}">
                 Elimina
               </button>
             </div>
@@ -347,7 +354,7 @@ function renderConfigTab() {
 
           <div class="gemini-link-box">
             <span><strong>Link Gemini SSR:</strong> <code>${escapeHtml(geminiUrl)}</code></span>
-            <button type="button" class="btn btn-secondary btn-sm" data-action="copy-gemini" data-url="${escapeHtml(
+            <button type="button" class="btn-secondary btn-sm" data-action="copy-gemini" data-url="${escapeHtml(
               geminiUrl
             )}">Copia</button>
           </div>

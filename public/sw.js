@@ -1,13 +1,13 @@
-const CACHE_NAME = 'agy-web-news-v0.1.0';
+const CACHE_NAME = 'news-radar-v0.1.1';
 const STATIC_ASSETS = [
-  '/',
-  '/index.html',
-  '/style.css?v=0.1.0',
-  '/app.js?v=0.1.0',
-  '/manifest.json',
-  '/projects.config.json',
-  '/icon-192.png',
-  '/icon-512.png'
+  './',
+  './index.html',
+  './style.css?v=0.1.1',
+  './app.js?v=0.1.1',
+  './manifest.json',
+  './projects.config.json',
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {

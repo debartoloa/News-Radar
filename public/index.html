@@ -14,33 +14,52 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="News Radar">
 
-  <link rel="manifest" href="/manifest.json">
-  <link rel="apple-touch-icon" href="/icon-192.png">
-  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
-  <link rel="stylesheet" href="/style.css?v=0.1.0">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css?v=0.1.1">
 </head>
 <body>
   <div id="app-container">
     <header class="app-header">
       <div class="header-inner">
         <div class="brand">
-          <span class="brand-icon" aria-hidden="true">📰</span>
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/>
+              <path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/>
+            </svg>
+          </div>
           <div>
             <h1>News Radar</h1>
-            <span class="version-badge" id="app-version-badge">v0.1.0</span>
+            <span class="version-badge" id="app-version-badge">v0.1.1</span>
           </div>
         </div>
-        <div class="header-actions">
-          <button type="button" id="btn-refresh" class="btn btn-primary" aria-label="Aggiorna ora">
-            <span class="btn-icon">↻</span>
-            <span class="btn-label">Aggiorna</span>
-          </button>
-        </div>
+
+        <button type="button" id="btn-refresh" class="btn-cta-primary" aria-label="Aggiorna ora">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+            <path d="M16 16h5v5"/>
+          </svg>
+          <span>Aggiorna</span>
+        </button>
       </div>
 
       <nav class="main-tabs" aria-label="Navigazione principale">
-        <button type="button" class="tab-btn active" data-tab="feed">📋 Feed Novità</button>
-        <button type="button" class="tab-btn" data-tab="config">🗂️ Gestione Siti</button>
+        <button type="button" class="tab-btn active" data-tab="feed">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/>
+          </svg>
+          <span>Feed Novità</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="config">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/>
+            <rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>
+          </svg>
+          <span>Gestione Siti</span>
+        </button>
       </nav>
     </header>
 
@@ -48,29 +67,41 @@
       <!-- TAB FEED -->
       <section id="tab-feed" class="tab-panel active" aria-label="Feed Novità">
         <div class="controls-card">
-          <div class="control-row">
-            <label for="select-project" class="sr-only">Seleziona Progetto</label>
-            <select id="select-project" class="control-select">
-              <option value="all">Tutti i progetti attivi</option>
-            </select>
-
-            <label for="select-hours" class="sr-only">Finestra temporale</label>
-            <select id="select-hours" class="control-select">
-              <option value="24">Ultime 24 ore</option>
-              <option value="72" selected>Ultimi 3 giorni</option>
-              <option value="168">Ultima settimana</option>
-              <option value="all">Tutto</option>
-            </select>
-          </div>
-
-          <div class="control-row">
-            <div class="search-wrap">
-              <input type="search" id="input-search" class="control-input" placeholder="Cerca per titolo, testo o parola chiave..." autocomplete="off">
+          <div class="symmetric-grid">
+            <div class="field-group">
+              <label for="select-project" class="field-label">Progetto / Sito</label>
+              <select id="select-project" class="control-select">
+                <option value="all">Tutti i progetti attivi</option>
+              </select>
             </div>
-            <label class="toggle-pill" for="toggle-priority">
-              <input type="checkbox" id="toggle-priority">
-              <span>⭐ Solo Prioritari</span>
-            </label>
+
+            <div class="field-group">
+              <label for="select-hours" class="field-label">Finestra temporale</label>
+              <select id="select-hours" class="control-select">
+                <option value="24">Ultime 24 ore</option>
+                <option value="72" selected>Ultimi 3 giorni</option>
+                <option value="168">Ultima settimana</option>
+                <option value="all">Tutto</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="input-search" class="field-label">Cerca nel feed</label>
+              <input type="search" id="input-search" class="control-input" placeholder="Titolo, testo o parola chiave..." autocomplete="off">
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Filtro evidenza</span>
+              <button type="button" id="toggle-priority-btn" class="choice-card" aria-pressed="false">
+                <span class="choice-icon">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                  </svg>
+                </span>
+                <span>Solo Prioritari</span>
+                <span class="check-badge" aria-hidden="true">✓</span>
+              </button>
+            </div>
           </div>
 
           <div class="stats-bar" id="stats-bar">
@@ -90,29 +121,56 @@
 
         <!-- Stato di Errore Globale -->
         <div id="error-state" class="state-box error-box hidden" role="alert">
+          <div class="state-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>
+            </svg>
+          </div>
           <p id="error-message">Errore durante il caricamento.</p>
-          <button type="button" id="btn-retry" class="btn btn-secondary">Riprova ora</button>
+          <button type="button" id="btn-retry" class="btn-secondary">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+            </svg>
+            <span>Riprova ora</span>
+          </button>
         </div>
 
         <!-- Lista Risultati -->
         <div id="feed-list" class="feed-list"></div>
       </section>
 
-      <!-- TAB CONFIGURA -->
-      <section id="tab-config" class="tab-panel hidden" aria-label="Configurazione Progetti">
-        <div class="config-header-card">
-          <div>
-            <h2>Gestione Progetti & Sorgenti</h2>
-            <p class="muted">
-              Le modifiche locali sono salvate nel browser (<code>localStorage</code>).
-              Usa <strong>Esporta JSON</strong> per aggiornare <code>public/projects.config.json</code> su GitHub e rendere permanenti i cambiamenti anche per l'endpoint SSR di Gemini.
-            </p>
+      <!-- TAB GESTIONE SITI -->
+      <section id="tab-config" class="tab-panel hidden" aria-label="Gestione Siti">
+        <div class="controls-card">
+          <h2 class="section-title">Gestione Siti &amp; Sorgenti</h2>
+          <p class="muted">
+            Le modifiche locali sono salvate nel browser (<code>localStorage</code>).
+            Usa <strong>Esporta JSON</strong> per aggiornare <code>public/projects.config.json</code> su GitHub e rendere permanenti i cambiamenti anche per l'endpoint SSR di Gemini.
+          </p>
+
+          <div class="symmetric-grid config-grid">
+            <button type="button" id="btn-add-project" class="btn-cta-primary span-2">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14"/><path d="M12 5v14"/>
+              </svg>
+              <span>Aggiungi Nuovo Sito / Progetto</span>
+            </button>
+
+            <button type="button" id="btn-export-json" class="btn-secondary">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+              </svg>
+              <span>Esporta JSON Config</span>
+            </button>
+
+            <button type="button" id="btn-reset-local" class="btn-warning-outline">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+              </svg>
+              <span>Ripristina Default</span>
+            </button>
           </div>
-          <div class="config-actions">
-            <button type="button" id="btn-add-project" class="btn btn-primary">+ Nuovo Progetto</button>
-            <button type="button" id="btn-export-json" class="btn btn-secondary">📋 Esporta JSON Configurazione</button>
-            <button type="button" id="btn-reset-local" class="btn btn-danger-outline">Ripristina Default</button>
-          </div>
+
           <div id="export-feedback" class="feedback-msg hidden" role="status"></div>
         </div>
 
@@ -121,6 +179,6 @@
     </main>
   </div>
 
-  <script type="module" src="/app.js?v=0.1.0"></script>
+  <script type="module" src="./app.js?v=0.1.1"></script>
 </body>
 </html>
