@@ -1,6 +1,6 @@
-const APP_VERSION = 'v0.3.0';
+const APP_VERSION = 'v0.4.0';
 const SESSION_KEY = 'news_radar_session_v1';
-const GUEST_STORAGE_KEY = 'news_radar_guest_config_v1';
+const ZEROCONFIG_STORAGE_KEY = 'news_radar_zeroconfig_projects_v1';
 
 const APP_STATES = Object.freeze({
   IDLE: 'IDLE',
@@ -11,8 +11,9 @@ const APP_STATES = Object.freeze({
 
 const state = {
   fsm: APP_STATES.IDLE,
+  kvEnabled: false,
   authMode: 'login', // 'login' | 'register'
-  session: null, // { username, sessionToken, ssrToken, guest }
+  session: null, // { username, sessionToken, ssrToken, zeroConfig }
   activeTab: 'feed',
   projects: [],
   items: [],
@@ -30,7 +31,6 @@ const dom = {
   headerUserBadge: document.getElementById('header-user-badge'),
   headerAuthActions: document.getElementById('header-auth-actions'),
   mainTabs: document.getElementById('main-tabs'),
-  kvWarningBanner: document.getElementById('kv-warning-banner'),
   authScreen: document.getElementById('auth-screen'),
   dashboardScreen: document.getElementById('dashboard-screen'),
   authTabLogin: document.getElementById('auth-tab-login'),
@@ -92,7 +92,25 @@ async function init() {
   dom.versionBadge.textContent = APP_VERSION;
   registerServiceWorker();
   bindEvents();
-  restoreSession();
+
+  // Rileva automaticamente se Cloudflare KV è collegato o se operare in Zero-Config
+  try {
+    const res = await fetch('./api/status', { cache: 'no-store' });
+    if (res.ok) {
+      const status = await res.json();
+      state.kvEnabled = Boolean(status.kvEnabled);
+    }
+  } catch {
+    state.kvEnabled = false;
+  }
+
+  if (state.kvEnabled) {
+    restoreCloudSession();
+  } else {
+    // Modalità Zero-Config immediata: nessun login richiesto
+    state.session = { username: 'locale', sessionToken: '', ssrToken: '', zeroConfig: true };
+    await enterDashboard();
+  }
 }
 
 function registerServiceWorker() {
@@ -107,7 +125,7 @@ function bindEvents() {
   dom.authTabLogin.addEventListener('click', () => setAuthMode('login'));
   dom.authTabRegister.addEventListener('click', () => setAuthMode('register'));
   dom.authForm.addEventListener('submit', handleAuthSubmit);
-  dom.btnGuestMode.addEventListener('click', enterGuestMode);
+  dom.btnGuestMode.addEventListener('click', enterZeroConfigMode);
   dom.btnLogout.addEventListener('click', handleLogout);
 
   dom.tabButtons.forEach((btn) => {
@@ -149,7 +167,7 @@ function bindEvents() {
 
   dom.btnCopyGeminiUrl.addEventListener('click', () => {
     navigator.clipboard.writeText(dom.geminiPrivateUrl.textContent);
-    showFeedback('Link privato per Gemini copiato negli appunti!');
+    showFeedback('Link SSR per Gemini copiato negli appunti!');
   });
 
   dom.btnRotateToken.addEventListener('click', handleRotateToken);
@@ -160,7 +178,7 @@ function bindEvents() {
 }
 
 /* ============================================================================
- * AUTENTICAZIONE & SESSIONE
+ * AUTENTICAZIONE CLOUD KV & MODALITÀ ZERO-CONFIG
  * ========================================================================== */
 
 function setAuthMode(mode) {
@@ -194,12 +212,11 @@ async function handleAuthSubmit(e) {
       throw new Error(data.error || `Errore HTTP ${res.status}`);
     }
 
-    updateKvWarning(data.kvAvailable);
     state.session = {
       username: data.username,
       sessionToken: data.sessionToken,
       ssrToken: data.ssrToken,
-      guest: false,
+      zeroConfig: false,
     };
     localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
     dom.authPassword.value = '';
@@ -212,12 +229,12 @@ async function handleAuthSubmit(e) {
   }
 }
 
-async function enterGuestMode() {
-  state.session = { username: 'ospite', sessionToken: '', ssrToken: '', guest: true };
+async function enterZeroConfigMode() {
+  state.session = { username: 'locale', sessionToken: '', ssrToken: '', zeroConfig: true };
   await enterDashboard();
 }
 
-function restoreSession() {
+function restoreCloudSession() {
   const raw = localStorage.getItem(SESSION_KEY);
   if (raw) {
     try {
@@ -243,7 +260,7 @@ function showAuthScreen() {
 }
 
 async function handleLogout() {
-  if (state.session && !state.session.guest && state.session.sessionToken) {
+  if (state.session && !state.session.zeroConfig && state.session.sessionToken) {
     fetch('./api/auth', {
       method: 'POST',
       headers: {
@@ -266,38 +283,33 @@ async function enterDashboard() {
   dom.headerAuthActions.classList.remove('hidden');
   dom.mainTabs.classList.remove('hidden');
 
-  dom.headerUserBadge.textContent = state.session.guest ? 'Ospite (Locale)' : `@${state.session.username}`;
+  const isZeroConfig = Boolean(state.session?.zeroConfig);
+  dom.btnLogout.classList.toggle('hidden', !state.kvEnabled);
+  dom.headerUserBadge.textContent = isZeroConfig ? 'Zero-Config (Locale)' : `@${state.session.username}`;
   dom.headerUserBadge.classList.remove('hidden');
 
   await loadUserProjects();
   populateProjectSelector();
-  renderGeminiTokenBox();
+  renderGeminiLinkBox();
   renderConfigTab();
   await fetchFeed();
 }
 
-function updateKvWarning(kvAvailable) {
-  if (kvAvailable === false) {
-    dom.kvWarningBanner.classList.remove('hidden');
-  } else {
-    dom.kvWarningBanner.classList.add('hidden');
-  }
-}
-
 /* ============================================================================
- * CARICAMENTO & SALVATAGGIO PROGETTI (CLOUDFLARE KV o OSPITE LOCALE)
+ * CARICAMENTO & SALVATAGGIO PROGETTI (CLOUD KV o ZERO-CONFIG LOCALSTORAGE)
  * ========================================================================== */
 
 async function loadUserProjects() {
-  if (state.session.guest) {
-    dom.configStorageDesc.textContent = 'Modalità Ospite: i progetti sono salvati solo in questo browser (localStorage).';
-    const raw = localStorage.getItem(GUEST_STORAGE_KEY);
+  if (state.session.zeroConfig) {
+    dom.configStorageDesc.textContent =
+      'Modalità Zero-Config: i tuoi siti sono salvati nel browser (localStorage) e codificati nel link /riepilogo?cfg=... per Gemini.';
+    const raw = localStorage.getItem(ZEROCONFIG_STORAGE_KEY);
     if (raw) {
       try {
         state.projects = JSON.parse(raw);
         return;
       } catch {
-        localStorage.removeItem(GUEST_STORAGE_KEY);
+        localStorage.removeItem(ZEROCONFIG_STORAGE_KEY);
       }
     }
     try {
@@ -322,7 +334,6 @@ async function loadUserProjects() {
       return;
     }
     const data = await res.json();
-    updateKvWarning(data.kvAvailable);
     state.projects = Array.isArray(data.projects) ? data.projects : [];
     if (data.ssrToken) {
       state.session.ssrToken = data.ssrToken;
@@ -335,10 +346,11 @@ async function loadUserProjects() {
 
 async function saveUserProjects() {
   populateProjectSelector();
+  renderGeminiLinkBox();
   renderConfigTab();
 
-  if (state.session.guest) {
-    localStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(state.projects));
+  if (state.session.zeroConfig) {
+    localStorage.setItem(ZEROCONFIG_STORAGE_KEY, JSON.stringify(state.projects));
     showSyncStatus('Salvato localmente ✓');
     return;
   }
@@ -355,7 +367,6 @@ async function saveUserProjects() {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    updateKvWarning(data.kvAvailable);
     showSyncStatus('Salvato nel cloud ✓');
   } catch (err) {
     showFeedback(`Errore salvataggio cloud: ${err.message}`, true);
@@ -367,13 +378,35 @@ function showSyncStatus(text) {
   dom.cloudSyncStatus.classList.remove('hidden');
 }
 
-function renderGeminiTokenBox() {
-  if (state.session.guest || !state.session.ssrToken) {
+function encodeBase64UrlJson(obj) {
+  const json = JSON.stringify(obj);
+  const bytes = new TextEncoder().encode(json);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function renderGeminiLinkBox() {
+  if (state.session.zeroConfig) {
+    const activeProjects = state.projects.filter((p) => p.attivo);
+    const cfg = encodeBase64UrlJson(activeProjects);
+    dom.geminiPrivateUrl.textContent = `${window.location.origin}/riepilogo?cfg=${cfg}`;
+    dom.btnRotateToken.classList.add('hidden');
+    dom.geminiTokenCard.classList.remove('hidden');
+    return;
+  }
+
+  if (!state.session.ssrToken) {
     dom.geminiTokenCard.classList.add('hidden');
     return;
   }
-  const url = `${window.location.origin}/riepilogo?token=${encodeURIComponent(state.session.ssrToken)}`;
-  dom.geminiPrivateUrl.textContent = url;
+
+  dom.geminiPrivateUrl.textContent = `${window.location.origin}/riepilogo?token=${encodeURIComponent(
+    state.session.ssrToken
+  )}`;
+  dom.btnRotateToken.classList.remove('hidden');
   dom.geminiTokenCard.classList.remove('hidden');
 }
 
@@ -389,7 +422,7 @@ async function handleRotateToken() {
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     state.session.ssrToken = data.ssrToken;
     localStorage.setItem(SESSION_KEY, JSON.stringify(state.session));
-    renderGeminiTokenBox();
+    renderGeminiLinkBox();
     showFeedback('Nuovo token privato generato!');
   } catch (err) {
     showFeedback(`Errore rigenerazione token: ${err.message}`, true);
@@ -418,28 +451,36 @@ async function fetchFeed(bypassCache = false) {
   transitionTo(APP_STATES.LOADING);
   dom.diagnosticsBanner.classList.add('hidden');
 
-  const params = new URLSearchParams({
-    project: state.filters.project,
-    hours: state.filters.hours,
-    format: 'json',
-  });
-  if (bypassCache) params.set('_t', String(Date.now()));
-
-  const headers = {};
-  if (!state.session.guest && state.session.sessionToken) {
-    headers.Authorization = `Bearer ${state.session.sessionToken}`;
-  }
-
   try {
-    const res = await fetch(`./api/feed?${params.toString()}`, {
-      headers,
-      cache: bypassCache ? 'no-store' : 'default',
-    });
+    let res;
+    if (state.session.zeroConfig) {
+      res = await fetch('./api/feed', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projects: state.projects,
+          project: state.filters.project,
+          hours: state.filters.hours,
+          format: 'json',
+        }),
+      });
+    } else {
+      const params = new URLSearchParams({
+        project: state.filters.project,
+        hours: state.filters.hours,
+        format: 'json',
+      });
+      if (bypassCache) params.set('_t', String(Date.now()));
+      res = await fetch(`./api/feed?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${state.session.sessionToken}` },
+        cache: bypassCache ? 'no-store' : 'default',
+      });
+    }
 
     if (!res.ok) {
       if (res.status === 404 && window.location.hostname.endsWith('github.io')) {
         throw new Error(
-          'Backend /api/feed non disponibile su GitHub Pages (host statico). Per l’uso completo multi-utente con KV pubblica su Cloudflare Pages.'
+          'Backend /api/feed non disponibile su GitHub Pages (host statico). Per il funzionamento completo pubblica su Cloudflare Pages.'
         );
       }
       const errBody = await res.json().catch(() => ({}));
@@ -447,7 +488,6 @@ async function fetchFeed(bypassCache = false) {
     }
 
     const data = await res.json();
-    updateKvWarning(data.kvAvailable);
     state.items = Array.isArray(data.items) ? data.items : [];
     state.diagnostics = Array.isArray(data.diagnostics) ? data.diagnostics : [];
     dom.lastUpdated.textContent = data.generatedAtRome ? `Aggiornato: ${data.generatedAtRome}` : '';
@@ -501,8 +541,8 @@ function renderFeedList() {
     dom.feedList.innerHTML = `
       <div class="state-box">
         <p class="muted">${
-          state.projects.length === 0
-            ? 'Nessun sito configurato. Vai nella scheda "Gestione Siti" per aggiungere la tua prima fonte!'
+          state.projects.filter((p) => p.attivo).length === 0
+            ? 'Nessun sito attivo. Vai nella scheda "Gestione Siti" per aggiungere o attivare una fonte!'
             : 'Nessuna pubblicazione trovata con i filtri attuali.'
         }</p>
       </div>
@@ -693,7 +733,7 @@ async function handleAddProject() {
 }
 
 function handleExportJson() {
-  const blob = new Blob([JSON.stringify({ version: '0.3.0', progetti: state.projects }, null, 2)], {
+  const blob = new Blob([JSON.stringify({ version: '0.4.0', progetti: state.projects }, null, 2)], {
     type: 'application/json',
   });
   const url = URL.createObjectURL(blob);

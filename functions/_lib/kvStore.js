@@ -104,3 +104,20 @@ export function jsonResponse(data, status = 200) {
     },
   });
 }
+
+export function decodeBase64UrlJson(b64url) {
+  if (!b64url || typeof b64url !== 'string') return null;
+  try {
+    let base64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+    while (base64.length % 4 !== 0) base64 += '=';
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const jsonStr = new TextDecoder().decode(bytes);
+    return JSON.parse(jsonStr);
+  } catch {
+    return null;
+  }
+}

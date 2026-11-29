@@ -3,6 +3,12 @@
 Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.0.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.4.0] - 2026-11-29
+### Added
+- Modalità **Dual-Storage Automatica**: rilevamento dinamico tramite `GET /api/status` (`kvEnabled`).
+- Supporto **Zero-Config** immediato senza database: salvataggio in `localStorage`, fetch tramite `POST /api/feed` e generazione automatica del link SSR auto-contenuto `/riepilogo?cfg=<base64url>` per Gemini.
+- `wrangler.example.toml` al posto di `wrangler.toml` per mantenere abilitato il pulsante `+ Add` in Cloudflare Pages (`Settings -> Bindings`) senza esporre ID privati nel repository.
+
 ## [0.3.0] - 2026-11-29
 ### Added
 - Architettura multi-utente open-source con storage privato su **Cloudflare KV** (`NEWS_RADAR_KV`) e fallback automatico in-memory per test locali senza binding KV.

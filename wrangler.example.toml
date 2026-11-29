@@ -1,0 +1,11 @@
+# Copia questo file in wrangler.toml solo se desideri testare/deployare da CLI
+# con un KV Namespace specifico. Nel repository pubblico viene omesso per
+# mantenere attivo il pulsante "+ Add" nella dashboard Cloudflare Pages (Settings -> Bindings).
+
+name = "news-radar"
+compatibility_date = "2024-11-01"
+pages_build_output_dir = "public"
+
+[[kv_namespaces]]
+binding = "NEWS_RADAR_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

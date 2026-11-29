@@ -1,7 +1,7 @@
 /**
- * Cloudflare Pages Function: GET /api/feed
- * Se autenticato (Bearer <sessionToken>), carica i progetti privati da NEWS_RADAR_KV.
- * Altrimenti usa il template pubblico da projects.config.json.
+ * Cloudflare Pages Function: GET & POST /api/feed
+ * - GET: usa Bearer <sessionToken> (KV), oppure ?cfg=<base64url>, oppure projects.config.json.
+ * - POST: riceve { projects, project, hours, format } dalla PWA in modalità Zero-Config.
  */
 
 import {
@@ -11,7 +11,7 @@ import {
   renderHtmlSummary,
   errorResponse,
 } from '../_lib/feedEngine.js';
-import { getKvClient, getAuthenticatedUsername } from '../_lib/kvStore.js';
+import { getKvClient, getAuthenticatedUsername, decodeBase64UrlJson } from '../_lib/kvStore.js';
 
 export async function onRequestGet(context) {
   const { request, env } = context;
@@ -21,6 +21,7 @@ export async function onRequestGet(context) {
   const projectParam = (url.searchParams.get('project') || '').trim();
   const formatParam = (url.searchParams.get('format') || 'json').toLowerCase();
   const hoursParam = (url.searchParams.get('hours') || (formatParam === 'html' ? '72' : 'all')).toLowerCase();
+  const cfgParam = (url.searchParams.get('cfg') || '').trim();
 
   let projects = [];
   let username = '';
@@ -29,6 +30,9 @@ export async function onRequestGet(context) {
   if (authUsername) {
     username = authUsername;
     projects = await kv.getJson(`projects:${authUsername}`, []);
+  } else if (cfgParam) {
+    const decoded = decodeBase64UrlJson(cfgParam);
+    projects = Array.isArray(decoded) ? decoded : Array.isArray(decoded?.progetti) ? decoded.progetti : [];
   } else {
     try {
       projects = await loadDefaultProjects(request, env);
@@ -37,6 +41,29 @@ export async function onRequestGet(context) {
     }
   }
 
+  return buildFeedResponse({ projects, projectParam, hoursParam, formatParam, username, kvAvailable: kv.available });
+}
+
+export async function onRequestPost(context) {
+  const { request, env } = context;
+  const kv = getKvClient(env);
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse('json', 400, 'Body JSON non valido.');
+  }
+
+  const projects = Array.isArray(body?.projects) ? body.projects : [];
+  const projectParam = String(body?.project || '').trim();
+  const formatParam = String(body?.format || 'json').toLowerCase();
+  const hoursParam = String(body?.hours || 'all').toLowerCase();
+
+  return buildFeedResponse({ projects, projectParam, hoursParam, formatParam, username: '', kvAvailable: kv.available });
+}
+
+async function buildFeedResponse({ projects, projectParam, hoursParam, formatParam, username, kvAvailable }) {
   const result = await runFeedPipeline({
     projects,
     projectParam,
@@ -57,7 +84,7 @@ export async function onRequestGet(context) {
 
   const payload = {
     version: ENGINE_VERSION,
-    kvAvailable: kv.available,
+    kvAvailable,
     username: username || null,
     generatedAt: new Date(result.nowMs).toISOString(),
     generatedAtRome: result.generatedAtRome,

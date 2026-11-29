@@ -1,6 +1,8 @@
-# News Radar — Piattaforma Open-Source Multi-Utente (PWA + SSR) (`v0.3.0`)
+# News Radar — Zero-Config & Cloud Multi-Utente (PWA + SSR) (`v0.4.0`)
 
-**News Radar** è una piattaforma open-source per **Cloudflare Pages + Cloudflare KV** che permette a ogni utente di registrarsi, salvare i propri siti/feed RSS/regole di scraping nel cloud e consultare le novità sia dalla **PWA mobile-first** sia tramite un endpoint **HTML5 SSR privato** (`/riepilogo?token=...`) leggibile direttamente da **Gemini** e crawler esterni senza JavaScript.
+**News Radar** è una piattaforma open-source per **Cloudflare Pages** con architettura **Dual-Storage Automatica**:
+- **Modalità Zero-Config (immediata):** fai il deploy su Cloudflare Pages e funziona subito senza database né file di configurazione! I siti vengono salvati nel browser (`localStorage`) e l'endpoint SSR `/riepilogo?cfg=<base64url>` funziona immediatamente per **Gemini** e crawler esterni.
+- **Modalità Cloud Multi-Utente (opzionale):** se colleghi un namespace Cloudflare KV (`NEWS_RADAR_KV`) dalla dashboard web di Cloudflare Pages (`Settings -> Bindings -> + Add`), l'app attiva automaticamente login/registrazione, salvataggio cloud tra dispositivi e link privato `/riepilogo?token=<ssrToken>`.
 
 ---
 
@@ -11,70 +13,65 @@ News-Radar/
 ├── functions/
 │   ├── _lib/
 │   │   ├── feedEngine.js            # Motore condiviso RSS/Scrape/SSR
-│   │   └── kvStore.js               # Helper Cloudflare KV + fallback locale + Web Crypto
+│   │   └── kvStore.js               # Helper KV + fallback + Web Crypto + Base64URL
 │   ├── api/
+│   │   ├── status.js                # GET /api/status (rileva kvEnabled)
 │   │   ├── auth.js                  # POST /api/auth (register, login, logout)
-│   │   ├── feed.js                  # GET /api/feed (JSON/HTML autenticato o pubblico)
-│   │   ├── projects.js              # GET & PUT /api/projects (sync KV utente)
+│   │   ├── feed.js                  # GET/POST /api/feed (KV, cfg o default)
+│   │   ├── projects.js              # GET/PUT /api/projects (sync KV)
 │   │   └── projects/
 │   │       └── rotate-token.js      # POST /api/projects/rotate-token
-│   └── riepilogo.js                 # GET /riepilogo?token=<ssrToken> (SSR per Gemini)
+│   └── riepilogo.js                 # GET /riepilogo (?token=... oppure ?cfg=...)
 ├── public/
-│   ├── .well-known/
-│   │   └── assetlinks.json          # Predisposizione Android TWA
-│   ├── index.html                   # Entry point PWA (Auth + Dashboard)
-│   ├── app.js                       # Logica client-side + FSM + Sync KV
+│   ├── index.html                   # Entry point PWA
+│   ├── app.js                       # Logica client-side Dual-Storage + FSM
 │   ├── style.css                    # UI Touch Design System
-│   ├── projects.config.json         # Template neutro pubblico (esempio disattivato)
-│   ├── manifest.json                # Manifest PWA
-│   ├── sw.js                        # Service Worker (Network-First)
+│   ├── projects.config.json         # Template neutro di esempio
+│   ├── manifest.json
+│   ├── sw.js
 │   ├── icon-192.png
 │   └── icon-512.png
 ├── index.html                       # Redirect GitHub Pages -> ./public/
-├── wrangler.toml                    # Configurazione Cloudflare Pages + KV binding
+├── wrangler.example.toml            # Esempio opzionale per test CLI
 ├── CHANGELOG.md
-├── README.md
-└── .gitignore
+└── README.md
 ```
 
 ---
 
-## Guida al Deploy su Cloudflare Pages + KV (Step-by-Step)
+## Deploy Immediato su Cloudflare Pages (Zero-Config)
 
-Chiunque cloni o forki questo repository può attivarlo gratuitamente in 3 passaggi:
-
-### 1. Crea un Namespace KV su Cloudflare
-1. Accedi alla **Cloudflare Dashboard** → **Storage & Databases** → **KV**.
-2. Clicca **Create a namespace** e chiamalo `NEWS_RADAR_KV`.
-
-### 2. Collega il Repository e il Binding KV su Cloudflare Pages
-1. Vai su **Workers & Pages** → **Create** → **Pages** → **Connect to Git** e seleziona il tuo repository `News-Radar`.
-2. Imposta:
+1. Fai il fork/clone di questo repository su GitHub.
+2. Vai su **Cloudflare Dashboard** → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
+3. Imposta:
    - **Framework preset:** `None`
    - **Build command:** *(lascia vuoto)*
    - **Build output directory:** `public`
-3. Dopo il primo deploy, vai in **Settings** → **Functions** → **KV namespace bindings**:
-   - **Variable name:** `NEWS_RADAR_KV`
-   - **KV namespace:** seleziona `NEWS_RADAR_KV` (per Production e Preview).
-4. Esegui un nuovo deploy (o un commit) affinché il binding diventi attivo.
+4. Clicca **Save and Deploy**.
 
-### 3. Crea il Tuo Account e Configura i Siti
-1. Apri l'app pubblicata su `https://<tuo-progetto>.pages.dev/`.
-2. Clicca **Crea Account**, scegli `username` e `password/PIN`.
-3. Vai nella scheda **Gestione Siti**, aggiungi i tuoi progetti e sorgenti (`rss` o `scrape`): verranno salvati istantaneamente nel tuo spazio privato su Cloudflare KV.
-4. Copia il tuo **Link Privato per Assistenti AI (Gemini)**:
-   ```text
-   https://<tuo-progetto>.pages.dev/riepilogo?token=<il-tuo-ssrToken>
-   ```
+L'app è **subito operativa**: apri la PWA, aggiungi i tuoi siti in **Gestione Siti** e copia il link `/riepilogo?cfg=...` da fornire a Gemini.
+
+---
+
+## Attivare la Modalità Cloud Multi-Utente (Opzionale)
+
+Se desideri sincronizzare i progetti tra iPhone, PC e avere un link corto `/riepilogo?token=...`:
+1. In Cloudflare Dashboard crea un KV Namespace (**Storage & Databases → KV → Create**) chiamato `NEWS_RADAR_KV`.
+2. Nel tuo progetto Pages vai su **Settings → Bindings → + Add → KV namespace**:
+   - **Variable name:** `NEWS_RADAR_KV`
+   - **KV namespace:** seleziona `NEWS_RADAR_KV` (Production e Preview).
+3. Esegui un redeploy: al riavvio l'app mostrerà automaticamente la schermata **Accedi / Crea Account**.
+
+*(Nota: `wrangler.toml` è intenzionalmente escluso dal repository per non bloccare il pulsante `+ Add` nella dashboard web di Cloudflare Pages.)*
 
 ---
 
 ## Test in Locale
 
-Puoi avviare l'intero stack (PWA + Functions + emulazione KV locale) con:
-
 ```bash
+# Modalità Zero-Config
+npx wrangler pages dev public
+
+# Modalità Cloud Multi-Utente con KV locale emulato
 npx wrangler pages dev public --kv NEWS_RADAR_KV
 ```
-
-Se avviato senza `--kv NEWS_RADAR_KV`, l'app utilizza automaticamente una memoria temporanea locale mostrando un avviso diagnostico in UI.
