@@ -135,7 +135,9 @@ async function fetchSource(project, source) {
     }
 
     let rawItems = [];
-    if (source.mode === 'scrape') {
+    if (source.mode === 'smart-scrape') {
+      rawItems = await parseSmartHtmlWithRewriter(res, source);
+    } else if (source.mode === 'scrape') {
       rawItems = await parseHtmlWithRewriter(res, source);
     } else {
       const xmlText = await res.text();
@@ -283,6 +285,105 @@ function extractRelevantLinks(htmlSnippet, baseUrl, mainLink) {
     links.push({ url: abs, label: isArgo ? `Albo/Argo: ${label}` : label, isArgo });
   }
   return links.slice(0, 5);
+}
+
+/* ============================================================================
+ * SMART SCRAPE HTML (Zero-Config senza selettori CSS manuali)
+ * ========================================================================== */
+
+async function parseSmartHtmlWithRewriter(response, source) {
+  const candidates = [];
+  let current = null;
+  let inExcludedZone = false;
+
+  const containerSel = 'article, .post, .card, .circolare, .news-item, .entry, main li';
+
+  const rewriter = new HTMLRewriter()
+    .on('nav, header, footer, aside', {
+      element(el) {
+        inExcludedZone = true;
+        el.onEndTag(() => {
+          inExcludedZone = false;
+        });
+      },
+    })
+    .on(containerSel, {
+      element(el) {
+        if (inExcludedZone) return;
+        current = { title: '', link: '', rawDate: '', excerpt: '' };
+        candidates.push(current);
+        el.onEndTag(() => {
+          current = null;
+        });
+      },
+    })
+    .on(`${containerSel} h1, ${containerSel} h2, ${containerSel} h3, ${containerSel} h4`, {
+      text(text) {
+        if (current && !inExcludedZone) current.title += text.text;
+      },
+    })
+    .on(`${containerSel} a`, {
+      element(el) {
+        if (!current || inExcludedZone) return;
+        const href = el.getAttribute('href');
+        if (href && !href.startsWith('#') && !href.startsWith('javascript:')) {
+          if (!current.link) current.link = resolveUrl(href, source.url);
+        }
+      },
+      text(text) {
+        if (current && !inExcludedZone && current.title.length < 180) {
+          current.title += text.text;
+        }
+      },
+    })
+    .on(`${containerSel} time, ${containerSel} .date, ${containerSel} .entry-date, ${containerSel} .post-date`, {
+      element(el) {
+        if (current && !inExcludedZone && !current.rawDate) {
+          const dt = el.getAttribute('datetime');
+          if (dt) current.rawDate = dt;
+        }
+      },
+      text(text) {
+        if (current && !inExcludedZone) current.rawDate += text.text;
+      },
+    })
+    .on(`${containerSel} p`, {
+      text(text) {
+        if (current && !inExcludedZone && current.excerpt.length < 300) {
+          current.excerpt += text.text;
+        }
+      },
+    });
+
+  await rewriter.transform(response).text();
+
+  const seenLinks = new Set();
+  const results = [];
+
+  for (const it of candidates) {
+    const title = cleanText(it.title);
+    const link = it.link || source.url;
+    if (title.length < 12 || seenLinks.has(link)) continue;
+    seenLinks.add(link);
+
+    let rawDate = cleanText(it.rawDate);
+    if (!rawDate) {
+      const dateInText = `${title} ${it.excerpt}`.match(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b/);
+      if (dateInText) rawDate = dateInText[0];
+    }
+
+    results.push({
+      title: truncateText(title, 180),
+      link,
+      rawDate,
+      timestamp: parseDateToMs(rawDate),
+      categories: [],
+      excerpt: truncateText(cleanText(it.excerpt), 260),
+      extraLinks: [],
+    });
+  }
+
+  return results.slice(0, 30);
 }
 
 /* ============================================================================

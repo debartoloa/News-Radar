@@ -3,6 +3,15 @@
 Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.0.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.5.0] - 2026-11-29
+### Added
+- Nuovo endpoint `POST /api/discover` (`functions/api/discover.js`) per l'Auto-Discovery di nome sito, feed RSS/Atom dichiarati o comuni (`/feed/`, `/circolare/feed/`, `/rss.xml`, `/atom.xml`) e fallback automatico in `smart-scrape`.
+- Nuova modalità `mode: "smart-scrape"` in `functions/_lib/feedEngine.js` senza necessità di selettori CSS manuali.
+- Aggiunta Rapida con 1 solo input ("Analizza e Aggiungi") e Modale Impostazioni Avanzate (`⚙️`) con editor tag parole chiave, selezione modalità sorgente e rilevamento pagine extra.
+
+### Removed
+- Eliminati completamente tutti i `window.prompt()` e `window.confirm()` nativi del browser dalla UI.
+
 ## [0.4.0] - 2026-11-29
 ### Added
 - Modalità **Dual-Storage Automatica**: rilevamento dinamico tramite `GET /api/status` (`kvEnabled`).

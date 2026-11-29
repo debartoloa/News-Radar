@@ -1,4 +1,4 @@
-const APP_VERSION = 'v0.4.0';
+const APP_VERSION = 'v0.5.0';
 const SESSION_KEY = 'news_radar_session_v1';
 const ZEROCONFIG_STORAGE_KEY = 'news_radar_zeroconfig_projects_v1';
 
@@ -12,12 +12,15 @@ const APP_STATES = Object.freeze({
 const state = {
   fsm: APP_STATES.IDLE,
   kvEnabled: false,
-  authMode: 'login', // 'login' | 'register'
-  session: null, // { username, sessionToken, ssrToken, zeroConfig }
+  authMode: 'login',
+  session: null,
   activeTab: 'feed',
   projects: [],
   items: [],
   diagnostics: [],
+  pendingDeleteIdx: null,
+  pendingRotateConfirm: false,
+  modalDraft: null, // { index, nome, keywordsPrioritarie, sorgenti }
   filters: {
     project: 'all',
     hours: '72',
@@ -65,12 +68,26 @@ const dom = {
   btnRotateToken: document.getElementById('btn-rotate-token'),
   cloudSyncStatus: document.getElementById('cloud-sync-status'),
   configStorageDesc: document.getElementById('config-storage-desc'),
+  quickAddForm: document.getElementById('quick-add-form'),
+  inputDiscoverUrl: document.getElementById('input-discover-url'),
+  btnDiscoverAdd: document.getElementById('btn-discover-add'),
+  discoverLoading: document.getElementById('discover-loading'),
   projectsConfigList: document.getElementById('projects-config-list'),
-  btnAddProject: document.getElementById('btn-add-project'),
   btnExportJson: document.getElementById('btn-export-json'),
   btnImportJson: document.getElementById('btn-import-json'),
   inputImportFile: document.getElementById('input-import-file'),
   exportFeedback: document.getElementById('export-feedback'),
+  settingsModal: document.getElementById('settings-modal'),
+  btnCloseModal: document.getElementById('btn-close-modal'),
+  btnCancelModal: document.getElementById('btn-cancel-modal'),
+  btnSaveModal: document.getElementById('btn-save-modal'),
+  modalProjectName: document.getElementById('modal-project-name'),
+  modalKeywordInput: document.getElementById('modal-keyword-input'),
+  btnAddKeyword: document.getElementById('btn-add-keyword'),
+  modalKeywordsList: document.getElementById('modal-keywords-list'),
+  modalSourcesList: document.getElementById('modal-sources-list'),
+  modalExtraUrl: document.getElementById('modal-extra-url'),
+  btnModalDiscover: document.getElementById('btn-modal-discover'),
 };
 
 function transitionTo(nextState, errorMsg = '') {
@@ -93,7 +110,6 @@ async function init() {
   registerServiceWorker();
   bindEvents();
 
-  // Rileva automaticamente se Cloudflare KV è collegato o se operare in Zero-Config
   try {
     const res = await fetch('./api/status', { cache: 'no-store' });
     if (res.ok) {
@@ -107,7 +123,6 @@ async function init() {
   if (state.kvEnabled) {
     restoreCloudSession();
   } else {
-    // Modalità Zero-Config immediata: nessun login richiesto
     state.session = { username: 'locale', sessionToken: '', ssrToken: '', zeroConfig: true };
     await enterDashboard();
   }
@@ -170,11 +185,24 @@ function bindEvents() {
     showFeedback('Link SSR per Gemini copiato negli appunti!');
   });
 
-  dom.btnRotateToken.addEventListener('click', handleRotateToken);
-  dom.btnAddProject.addEventListener('click', handleAddProject);
+  dom.btnRotateToken.addEventListener('click', handleRotateTokenClick);
+  dom.quickAddForm.addEventListener('submit', handleQuickAddDiscover);
   dom.btnExportJson.addEventListener('click', handleExportJson);
   dom.btnImportJson.addEventListener('click', () => dom.inputImportFile.click());
   dom.inputImportFile.addEventListener('change', handleImportFile);
+
+  // Eventi Modale Impostazioni
+  dom.btnCloseModal.addEventListener('click', closeSettingsModal);
+  dom.btnCancelModal.addEventListener('click', closeSettingsModal);
+  dom.btnSaveModal.addEventListener('click', saveSettingsModal);
+  dom.btnAddKeyword.addEventListener('click', addKeywordFromInput);
+  dom.modalKeywordInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addKeywordFromInput();
+    }
+  });
+  dom.btnModalDiscover.addEventListener('click', handleModalDiscoverExtra);
 }
 
 /* ============================================================================
@@ -197,20 +225,18 @@ async function handleAuthSubmit(e) {
   dom.authError.classList.add('hidden');
   dom.authSubmitBtn.disabled = true;
 
-  const username = dom.authUsername.value.trim();
-  const password = dom.authPassword.value;
-
   try {
     const res = await fetch('./api/auth', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: state.authMode, username, password }),
+      body: JSON.stringify({
+        action: state.authMode,
+        username: dom.authUsername.value.trim(),
+        password: dom.authPassword.value,
+      }),
     });
-
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || `Errore HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(data.error || `Errore HTTP ${res.status}`);
 
     state.session = {
       username: data.username,
@@ -296,13 +322,13 @@ async function enterDashboard() {
 }
 
 /* ============================================================================
- * CARICAMENTO & SALVATAGGIO PROGETTI (CLOUD KV o ZERO-CONFIG LOCALSTORAGE)
+ * CARICAMENTO & SALVATAGGIO PROGETTI
  * ========================================================================== */
 
 async function loadUserProjects() {
   if (state.session.zeroConfig) {
     dom.configStorageDesc.textContent =
-      'Modalità Zero-Config: i tuoi siti sono salvati nel browser (localStorage) e codificati nel link /riepilogo?cfg=... per Gemini.';
+      'Incolla l’indirizzo del sito: News Radar cercherà automaticamente i feed RSS o configurerà lo Smart Scrape (salvataggio locale).';
     const raw = localStorage.getItem(ZEROCONFIG_STORAGE_KEY);
     if (raw) {
       try {
@@ -324,7 +350,8 @@ async function loadUserProjects() {
     return;
   }
 
-  dom.configStorageDesc.textContent = 'Ogni modifica viene sincronizzata automaticamente sul cloud (Cloudflare KV).';
+  dom.configStorageDesc.textContent =
+    'Incolla l’indirizzo del sito: News Radar rileverà i feed automaticamente e sincronizzerà su Cloudflare KV.';
   try {
     const res = await fetch('./api/projects', {
       headers: { Authorization: `Bearer ${state.session.sessionToken}` },
@@ -410,8 +437,19 @@ function renderGeminiLinkBox() {
   dom.geminiTokenCard.classList.remove('hidden');
 }
 
-async function handleRotateToken() {
-  if (!confirm('Rigenerare il token privato? Il vecchio link smetterà di funzionare subito.')) return;
+async function handleRotateTokenClick() {
+  if (!state.pendingRotateConfirm) {
+    state.pendingRotateConfirm = true;
+    dom.btnRotateToken.querySelector('span').textContent = 'Conferma Rigenera';
+    setTimeout(() => {
+      state.pendingRotateConfirm = false;
+      const span = dom.btnRotateToken.querySelector('span');
+      if (span) span.textContent = 'Rigenera Token';
+    }, 4000);
+    return;
+  }
+
+  state.pendingRotateConfirm = false;
   dom.btnRotateToken.disabled = true;
   try {
     const res = await fetch('./api/projects/rotate-token', {
@@ -428,6 +466,59 @@ async function handleRotateToken() {
     showFeedback(`Errore rigenerazione token: ${err.message}`, true);
   } finally {
     dom.btnRotateToken.disabled = false;
+    const span = dom.btnRotateToken.querySelector('span');
+    if (span) span.textContent = 'Rigenera Token';
+  }
+}
+
+/* ============================================================================
+ * AUTO-DISCOVERY RAPIDA (1 SOLO INPUT)
+ * ========================================================================== */
+
+async function handleQuickAddDiscover(e) {
+  e.preventDefault();
+  const rawUrl = dom.inputDiscoverUrl.value.trim();
+  if (!rawUrl) return;
+
+  dom.btnDiscoverAdd.disabled = true;
+  dom.discoverLoading.classList.remove('hidden');
+
+  try {
+    const res = await fetch('./api/discover', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: rawUrl }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Errore HTTP ${res.status}`);
+
+    const slug = (data.nome || 'sito')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+
+    const newProject = {
+      id: `${slug || 'sito'}-${Date.now().toString(36).slice(-4)}`,
+      nome: data.nome || 'Nuovo Sito',
+      attivo: true,
+      keywordsPrioritarie: [],
+      sorgenti: Array.isArray(data.sorgenti) ? data.sorgenti : [],
+    };
+
+    state.projects.push(newProject);
+    dom.inputDiscoverUrl.value = '';
+    await saveUserProjects();
+    showFeedback(
+      `Aggiunto "${newProject.nome}" (${data.strategiaRilevata === 'rss' ? 'RSS Auto' : 'Smart Scrape'}, ${
+        newProject.sorgenti.length
+      } sorgenti).`
+    );
+    await fetchFeed(true);
+  } catch (err) {
+    showFeedback(`Errore analisi sito: ${err.message}`, true);
+  } finally {
+    dom.btnDiscoverAdd.disabled = false;
+    dom.discoverLoading.classList.add('hidden');
   }
 }
 
@@ -542,7 +633,7 @@ function renderFeedList() {
       <div class="state-box">
         <p class="muted">${
           state.projects.filter((p) => p.attivo).length === 0
-            ? 'Nessun sito attivo. Vai nella scheda "Gestione Siti" per aggiungere o attivare una fonte!'
+            ? 'Nessun sito attivo. Vai nella scheda "Gestione Siti" e incolla un indirizzo web per iniziare!'
             : 'Nessuna pubblicazione trovata con i filtri attuali.'
         }</p>
       </div>
@@ -588,152 +679,285 @@ function renderFeedList() {
 }
 
 /* ============================================================================
- * GESTIONE SITI (CRUD + EXPORT / IMPORT)
+ * CARD PROGETTO PULITE + MODALE IMPOSTAZIONI (ZERO PROMPT/CONFIRM)
  * ========================================================================== */
+
+function getStrategyLabel(project) {
+  const modes = new Set((project.sorgenti || []).map((s) => s.mode));
+  if (modes.has('rss')) return 'RSS Auto';
+  if (modes.has('smart-scrape')) return 'Smart Scrape';
+  if (modes.has('scrape')) return 'Scrape Avanzato';
+  return 'Nessuna fonte';
+}
 
 function renderConfigTab() {
   if (state.projects.length === 0) {
     dom.projectsConfigList.innerHTML =
-      '<div class="state-box"><p class="muted">Nessun progetto configurato. Clicca "Aggiungi Nuovo Sito / Progetto" per iniziare.</p></div>';
+      '<div class="state-box"><p class="muted">Nessun sito configurato. Incolla un URL qui sopra per aggiungerlo automaticamente.</p></div>';
     return;
   }
 
   dom.projectsConfigList.innerHTML = state.projects
     .map((p, pIdx) => {
-      const sourcesHtml = (p.sorgenti || [])
-        .map(
-          (s, sIdx) => `
-          <div class="source-item-row">
-            <div>
-              <strong>${escapeHtml(s.nome)}</strong>
-              <span class="badge badge-cat">${escapeHtml(s.mode.toUpperCase())}</span>
-              <span class="badge ${s.attivo !== false ? 'badge-project' : 'badge-cat'}">${
-                s.attivo !== false ? 'Attiva' : 'Disattiva'
-              }</span>
-              <div class="muted">${escapeHtml(s.url)}</div>
-            </div>
-            <div style="display:flex; gap:8px;">
-              <button type="button" class="btn-secondary btn-sm" data-action="toggle-source" data-p="${pIdx}" data-s="${sIdx}">
-                ${s.attivo !== false ? 'Disattiva' : 'Attiva'}
-              </button>
-              <button type="button" class="btn-warning-outline btn-sm" data-action="del-source" data-p="${pIdx}" data-s="${sIdx}">
-                Elimina
-              </button>
-            </div>
-          </div>
-        `
-        )
-        .join('');
+      const isConfirmingDel = state.pendingDeleteIdx === pIdx;
+      const strategyLabel = getStrategyLabel(p);
 
       return `
         <div class="project-config-card">
           <div class="project-config-header">
             <div>
-              <h3 style="margin:0;">${escapeHtml(p.nome)} <span class="badge badge-cat">${escapeHtml(p.id)}</span></h3>
-              <p class="muted" style="margin:4px 0 0;">
-                Keywords: ${escapeHtml((p.keywordsPrioritarie || []).join(', ') || 'Nessuna')}
-              </p>
+              <h3 style="margin:0 0 6px;">${escapeHtml(p.nome)}</h3>
+              <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                <span class="badge ${p.attivo ? 'badge-project' : 'badge-cat'}">${p.attivo ? 'Attivo' : 'Disattivo'}</span>
+                <span class="badge badge-cat">${escapeHtml(strategyLabel)} (${(p.sorgenti || []).length})</span>
+              </div>
             </div>
+
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-secondary btn-sm" data-action="open-settings" data-p="${pIdx}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <span>Impostazioni</span>
+              </button>
+
               <button type="button" class="btn-secondary btn-sm" data-action="toggle-proj" data-p="${pIdx}">
-                ${p.attivo ? 'Disattiva' : 'Attiva'}
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" x2="12" y1="2" y2="12"/>
+                </svg>
+                <span>${p.attivo ? 'Pausa' : 'Attiva'}</span>
               </button>
-              <button type="button" class="btn-secondary btn-sm" data-action="add-source" data-p="${pIdx}">
-                + Sorgente
-              </button>
-              <button type="button" class="btn-warning-outline btn-sm" data-action="del-proj" data-p="${pIdx}">
-                Elimina
-              </button>
+
+              ${
+                isConfirmingDel
+                  ? `<button type="button" class="btn-warning-outline btn-sm" data-action="confirm-del" data-p="${pIdx}">Conferma Elimina</button>
+                     <button type="button" class="btn-secondary btn-sm" data-action="cancel-del" data-p="${pIdx}">Annulla</button>`
+                  : `<button type="button" class="btn-warning-outline btn-sm" data-action="ask-del" data-p="${pIdx}">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                      </svg>
+                      <span>Elimina</span>
+                    </button>`
+              }
             </div>
           </div>
-          <div>${sourcesHtml || '<p class="muted">Nessuna sorgente configurata.</p>'}</div>
         </div>
       `;
     })
     .join('');
 
   dom.projectsConfigList.querySelectorAll('button[data-action]').forEach((btn) => {
-    btn.addEventListener('click', () => handleConfigAction(btn));
+    btn.addEventListener('click', () => handleCardAction(btn));
   });
 }
 
-async function handleConfigAction(btn) {
+async function handleCardAction(btn) {
   const action = btn.dataset.action;
   const pIdx = Number(btn.dataset.p);
-  const sIdx = Number(btn.dataset.s);
 
-  if (action === 'toggle-proj') {
+  if (action === 'open-settings') {
+    openSettingsModal(pIdx);
+  } else if (action === 'toggle-proj') {
     state.projects[pIdx].attivo = !state.projects[pIdx].attivo;
     await saveUserProjects();
-  } else if (action === 'del-proj') {
-    if (confirm(`Eliminare il progetto "${state.projects[pIdx].nome}"?`)) {
-      state.projects.splice(pIdx, 1);
-      await saveUserProjects();
-    }
-  } else if (action === 'toggle-source') {
-    const src = state.projects[pIdx].sorgenti[sIdx];
-    src.attivo = src.attivo === false;
-    await saveUserProjects();
-  } else if (action === 'del-source') {
-    state.projects[pIdx].sorgenti.splice(sIdx, 1);
-    await saveUserProjects();
-  } else if (action === 'add-source') {
-    const nome = prompt('Nome sorgente (es. Feed RSS Principale):');
-    if (!nome) return;
-    const url = prompt('URL sorgente (es. https://.../feed/):');
-    if (!url) return;
-    const mode = prompt('Modalità ("rss" oppure "scrape"):', 'rss')?.toLowerCase() === 'scrape' ? 'scrape' : 'rss';
-
-    const newSource = {
-      id: `src-${Date.now().toString(36)}`,
-      nome: nome.trim(),
-      mode,
-      attivo: true,
-      url: url.trim(),
-    };
-
-    if (mode === 'scrape') {
-      newSource.selectors = {
-        item: prompt('Selettore CSS elemento (item):', 'article') || 'article',
-        title: prompt('Selettore CSS titolo:', 'h2 a, h3 a') || 'h2 a, h3 a',
-        link: prompt('Selettore CSS link:', 'h2 a, h3 a') || 'h2 a, h3 a',
-        date: prompt('Selettore CSS data:', 'time') || 'time',
-        excerpt: prompt('Selettore CSS estratto:', 'p') || 'p',
-      };
-    }
-
-    state.projects[pIdx].sorgenti.push(newSource);
+  } else if (action === 'ask-del') {
+    state.pendingDeleteIdx = pIdx;
+    renderConfigTab();
+  } else if (action === 'cancel-del') {
+    state.pendingDeleteIdx = null;
+    renderConfigTab();
+  } else if (action === 'confirm-del') {
+    state.pendingDeleteIdx = null;
+    state.projects.splice(pIdx, 1);
     await saveUserProjects();
   }
 }
 
-async function handleAddProject() {
-  const nome = prompt('Nome del nuovo sito / progetto:');
-  if (!nome) return;
-  const id = nome
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-  const kwRaw = prompt('Parole chiave prioritarie separate da virgola (es. Urgente, Bando, Scadenza):', '');
-  const keywordsPrioritarie = kwRaw
-    ? kwRaw
-        .split(',')
-        .map((k) => k.trim())
-        .filter(Boolean)
-    : [];
+/* ============================================================================
+ * MODALE IMPOSTAZIONI AVANZATE (⚙️)
+ * ========================================================================== */
 
-  state.projects.push({
-    id: id || `proj-${Date.now().toString(36)}`,
-    nome: nome.trim(),
-    attivo: true,
-    keywordsPrioritarie,
-    sorgenti: [],
-  });
-  await saveUserProjects();
+function openSettingsModal(pIdx) {
+  const proj = state.projects[pIdx];
+  state.modalDraft = {
+    index: pIdx,
+    nome: proj.nome,
+    keywordsPrioritarie: [...(proj.keywordsPrioritarie || [])],
+    sorgenti: JSON.parse(JSON.stringify(proj.sorgenti || [])),
+  };
+
+  dom.modalProjectName.value = state.modalDraft.nome;
+  dom.modalKeywordInput.value = '';
+  dom.modalExtraUrl.value = '';
+  renderModalKeywords();
+  renderModalSources();
+  dom.settingsModal.classList.remove('hidden');
 }
 
+function closeSettingsModal() {
+  state.modalDraft = null;
+  dom.settingsModal.classList.add('hidden');
+}
+
+function renderModalKeywords() {
+  const kws = state.modalDraft.keywordsPrioritarie;
+  if (kws.length === 0) {
+    dom.modalKeywordsList.innerHTML = '<span class="muted">Nessuna parola chiave configurata.</span>';
+    return;
+  }
+
+  dom.modalKeywordsList.innerHTML = kws
+    .map(
+      (kw, idx) => `
+      <span class="kw-tag">
+        ${escapeHtml(kw)}
+        <button type="button" data-kw-del="${idx}" aria-label="Rimuovi ${escapeHtml(kw)}">×</button>
+      </span>
+    `
+    )
+    .join('');
+
+  dom.modalKeywordsList.querySelectorAll('button[data-kw-del]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.modalDraft.keywordsPrioritarie.splice(Number(btn.dataset.kwDel), 1);
+      renderModalKeywords();
+    });
+  });
+}
+
+function addKeywordFromInput() {
+  const raw = dom.modalKeywordInput.value.trim();
+  if (!raw) return;
+  const parts = raw
+    .split(',')
+    .map((k) => k.trim())
+    .filter(Boolean);
+  for (const k of parts) {
+    if (!state.modalDraft.keywordsPrioritarie.includes(k)) {
+      state.modalDraft.keywordsPrioritarie.push(k);
+    }
+  }
+  dom.modalKeywordInput.value = '';
+  renderModalKeywords();
+}
+
+function renderModalSources() {
+  const sources = state.modalDraft.sorgenti;
+  if (sources.length === 0) {
+    dom.modalSourcesList.innerHTML = '<p class="muted">Nessuna sorgente in questo progetto.</p>';
+    return;
+  }
+
+  dom.modalSourcesList.innerHTML = sources
+    .map((s, idx) => {
+      const sel = s.selectors || { item: 'article', title: 'h2 a', link: 'h2 a', date: 'time', excerpt: 'p' };
+      return `
+        <div class="modal-source-card" data-s-idx="${idx}">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong>${escapeHtml(s.nome || 'Sorgente')}</strong>
+            <button type="button" class="btn-warning-outline btn-sm" data-src-del="${idx}">Rimuovi</button>
+          </div>
+          <input type="text" class="control-input" data-src-url="${idx}" value="${escapeHtml(s.url)}" placeholder="URL sorgente">
+          <select class="control-select" data-src-mode="${idx}">
+            <option value="rss" ${s.mode === 'rss' ? 'selected' : ''}>Auto RSS / Atom</option>
+            <option value="smart-scrape" ${s.mode === 'smart-scrape' ? 'selected' : ''}>Smart Scrape (Automatico)</option>
+            <option value="scrape" ${s.mode === 'scrape' ? 'selected' : ''}>Scrape Avanzato (Selettori CSS)</option>
+          </select>
+
+          <div class="css-selectors-box ${s.mode === 'scrape' ? '' : 'hidden'}" data-css-box="${idx}">
+            <input type="text" class="control-input" data-sel-item="${idx}" value="${escapeHtml(sel.item)}" placeholder="item (es. article)">
+            <input type="text" class="control-input" data-sel-title="${idx}" value="${escapeHtml(sel.title)}" placeholder="title (es. h2 a)">
+            <input type="text" class="control-input" data-sel-link="${idx}" value="${escapeHtml(sel.link)}" placeholder="link (es. h2 a)">
+            <input type="text" class="control-input" data-sel-date="${idx}" value="${escapeHtml(sel.date)}" placeholder="date (es. time)">
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  dom.modalSourcesList.querySelectorAll('[data-src-del]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      syncModalSourcesFromDom();
+      state.modalDraft.sorgenti.splice(Number(btn.dataset.srcDel), 1);
+      renderModalSources();
+    });
+  });
+
+  dom.modalSourcesList.querySelectorAll('[data-src-mode]').forEach((selEl) => {
+    selEl.addEventListener('change', (e) => {
+      const idx = Number(selEl.dataset.srcMode);
+      const box = dom.modalSourcesList.querySelector(`[data-css-box="${idx}"]`);
+      if (box) box.classList.toggle('hidden', e.target.value !== 'scrape');
+    });
+  });
+}
+
+function syncModalSourcesFromDom() {
+  state.modalDraft.sorgenti.forEach((s, idx) => {
+    const urlEl = dom.modalSourcesList.querySelector(`[data-src-url="${idx}"]`);
+    const modeEl = dom.modalSourcesList.querySelector(`[data-src-mode="${idx}"]`);
+    if (urlEl) s.url = urlEl.value.trim();
+    if (modeEl) s.mode = modeEl.value;
+    if (s.mode === 'scrape') {
+      s.selectors = {
+        item: dom.modalSourcesList.querySelector(`[data-sel-item="${idx}"]`)?.value.trim() || 'article',
+        title: dom.modalSourcesList.querySelector(`[data-sel-title="${idx}"]`)?.value.trim() || 'h2 a',
+        link: dom.modalSourcesList.querySelector(`[data-sel-link="${idx}"]`)?.value.trim() || 'h2 a',
+        date: dom.modalSourcesList.querySelector(`[data-sel-date="${idx}"]`)?.value.trim() || 'time',
+        excerpt: 'p',
+      };
+    }
+  });
+}
+
+async function handleModalDiscoverExtra() {
+  const url = dom.modalExtraUrl.value.trim();
+  if (!url) return;
+  dom.btnModalDiscover.disabled = true;
+  try {
+    const res = await fetch('./api/discover', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+    syncModalSourcesFromDom();
+    for (const s of data.sorgenti || []) {
+      if (!state.modalDraft.sorgenti.some((ex) => ex.url === s.url)) {
+        state.modalDraft.sorgenti.push(s);
+      }
+    }
+    dom.modalExtraUrl.value = '';
+    renderModalSources();
+  } catch (err) {
+    showFeedback(`Errore rilevamento pagina: ${err.message}`, true);
+  } finally {
+    dom.btnModalDiscover.disabled = false;
+  }
+}
+
+async function saveSettingsModal() {
+  syncModalSourcesFromDom();
+  const idx = state.modalDraft.index;
+  const target = state.projects[idx];
+  target.nome = dom.modalProjectName.value.trim() || target.nome;
+  target.keywordsPrioritarie = state.modalDraft.keywordsPrioritarie;
+  target.sorgenti = state.modalDraft.sorgenti;
+
+  closeSettingsModal();
+  await saveUserProjects();
+  await fetchFeed(true);
+}
+
+/* ============================================================================
+ * EXPORT / IMPORT JSON
+ * ========================================================================== */
+
 function handleExportJson() {
-  const blob = new Blob([JSON.stringify({ version: '0.4.0', progetti: state.projects }, null, 2)], {
+  const blob = new Blob([JSON.stringify({ version: '0.5.0', progetti: state.projects }, null, 2)], {
     type: 'application/json',
   });
   const url = URL.createObjectURL(blob);

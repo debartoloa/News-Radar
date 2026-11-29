@@ -17,7 +17,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=0.4.0">
+  <link rel="stylesheet" href="./style.css?v=0.5.0">
 </head>
 <body>
   <div id="app-container">
@@ -33,7 +33,7 @@
           <div>
             <h1>News Radar</h1>
             <div class="brand-sub">
-              <span class="version-badge" id="app-version-badge">v0.4.0</span>
+              <span class="version-badge" id="app-version-badge">v0.5.0</span>
               <span class="user-badge hidden" id="header-user-badge"></span>
             </div>
           </div>
@@ -238,21 +238,29 @@
 
           <div class="controls-card">
             <div class="config-title-row">
-              <h2 class="section-title">I Tuoi Siti &amp; Sorgenti</h2>
+              <h2 class="section-title">Aggiungi un Sito Web</h2>
               <span id="cloud-sync-status" class="sync-badge hidden"></span>
             </div>
             <p class="muted" id="config-storage-desc">
-              Ogni modifica viene sincronizzata automaticamente sul cloud (Cloudflare KV).
+              Incolla l'indirizzo del sito: News Radar cercherà automaticamente i feed RSS o configurerà lo Smart Scrape.
             </p>
 
-            <div class="symmetric-grid config-grid">
-              <button type="button" id="btn-add-project" class="btn-cta-primary span-2">
+            <form id="quick-add-form" class="quick-add-form">
+              <input type="text" id="input-discover-url" class="control-input" placeholder="Incolla l'indirizzo del sito web (es. https://www.esempio.it/)" required autocomplete="url">
+              <button type="submit" id="btn-discover-add" class="btn-cta-primary">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M5 12h14"/><path d="M12 5v14"/>
+                  <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/>
                 </svg>
-                <span>Aggiungi Nuovo Sito / Progetto</span>
+                <span>Analizza e Aggiungi</span>
               </button>
+            </form>
 
+            <div id="discover-loading" class="discover-loading hidden" aria-live="polite">
+              <div class="spinner-sm" aria-hidden="true"></div>
+              <span>Analisi automatica del sito e ricerca feed in corso...</span>
+            </div>
+
+            <div class="symmetric-grid config-grid">
               <button type="button" id="btn-export-json" class="btn-secondary">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>
@@ -278,6 +286,60 @@
     </main>
   </div>
 
-  <script type="module" src="./app.js?v=0.4.0"></script>
+  <!-- MODALE IMPOSTAZIONI AVANZATE PROGETTO -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-title">Impostazioni Sito</h2>
+        <button type="button" id="btn-close-modal" class="btn-secondary btn-sm" aria-label="Chiudi">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="modal-project-name" class="field-label">Nome del progetto</label>
+          <input type="text" id="modal-project-name" class="control-input">
+        </div>
+
+        <div class="field-group">
+          <label for="modal-keyword-input" class="field-label">Parole chiave prioritarie</label>
+          <div class="keyword-input-row">
+            <input type="text" id="modal-keyword-input" class="control-input" placeholder="Aggiungi parola chiave (es. ATA, Bando)...">
+            <button type="button" id="btn-add-keyword" class="btn-secondary">Aggiungi</button>
+          </div>
+          <div id="modal-keywords-list" class="keywords-tags"></div>
+        </div>
+
+        <div class="field-group">
+          <span class="field-label">Sorgenti rilevate</span>
+          <div id="modal-sources-list" class="modal-sources-list"></div>
+        </div>
+
+        <div class="field-group">
+          <label for="modal-extra-url" class="field-label">Aggiungi altra pagina o feed</label>
+          <div class="keyword-input-row">
+            <input type="text" id="modal-extra-url" class="control-input" placeholder="https://.../altra-pagina/">
+            <button type="button" id="btn-modal-discover" class="btn-secondary">+ Rileva</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="btn-cancel-modal" class="btn-secondary">Annulla</button>
+        <button type="button" id="btn-save-modal" class="btn-cta-primary">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+            <polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+          </svg>
+          <span>Salva Impostazioni</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js?v=0.5.0"></script>
 </body>
 </html>
