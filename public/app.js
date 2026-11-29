@@ -304,7 +304,7 @@ function renderConfigTab() {
 
   dom.projectsConfigList.innerHTML = state.config.progetti
     .map((p, pIdx) => {
-      const geminiUrl = `${origin}/api/feed?project=${encodeURIComponent(p.id)}&format=html`;
+      const geminiUrl = `${origin}/riepilogo?project=${encodeURIComponent(p.id)}`;
       const sourcesHtml = (p.sorgenti || [])
         .map(
           (s, sIdx) => `

@@ -9,10 +9,13 @@ Aggregatore multi-sito composto da:
 ## Struttura del Progetto
 
 ```text
-AGY-WEB-NEWS/
+News-Radar/
 ├── functions/
-│   └── api/
-│       └── feed.js                  # Backend V8 (RSS + HTMLRewriter Scraper + SSR)
+│   ├── _lib/
+│   │   └── feedEngine.js            # Motore condiviso RSS/Scrape/SSR
+│   ├── api/
+│   │   └── feed.js                  # Endpoint JSON/HTML (/api/feed)
+│   └── riepilogo.js                 # Endpoint SSR pulito per AI/Crawler (/riepilogo)
 ├── public/
 │   ├── .well-known/
 │   │   └── assetlinks.json          # Predisposizione Android TWA
@@ -42,8 +45,20 @@ npx wrangler pages dev public
 
 Una volta avviato:
 - **PWA:** `http://localhost:8788/`
-- **Endpoint JSON:** `http://localhost:8788/api/feed?project=polo-liceale-cv&hours=72&format=json`
-- **Endpoint HTML SSR (per Gemini):** `http://localhost:8788/api/feed?project=polo-liceale-cv&hours=72&format=html`
+- **Riepilogo SSR Ufficiale per Gemini / Crawler AI (consigliato):** `http://localhost:8788/riepilogo`
+  - Aggrega automaticamente tutti i progetti con `attivo: true` nelle ultime **72 ore** (senza prefisso `/api/` né parametri obbligatori).
+  - Supporta comunque parametri opzionali: `?project=<id>&hours=<24|48|72|all>`.
+- **Endpoint JSON (usato dalla PWA):** `http://localhost:8788/api/feed?project=polo-liceale-cv&hours=72&format=json`
+
+---
+
+## Endpoint Ufficiale per Gemini / Assistenti AI
+
+Quando configuri un Gem, un'azione o chiedi a Gemini di leggere le novità del giorno/weekend, usa l'URL pulito senza `/api/`:
+
+```text
+https://<tuo-dominio>.pages.dev/riepilogo
+```
 
 ---
 

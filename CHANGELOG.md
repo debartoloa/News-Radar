@@ -3,6 +3,11 @@
 Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.0.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.2.0] - 2026-11-29
+### Added
+- Nuovo endpoint SSR pulito `/riepilogo` (`functions/riepilogo.js`) privo di prefisso `/api/` e parametri obbligatori, ottimizzato per Gemini e crawler AI (default: tutti i progetti attivi, ultime 72 ore).
+- Modulo condiviso `functions/_lib/feedEngine.js` per eliminare duplicazioni tra `/riepilogo` e `/api/feed`.
+
 ## [0.1.1] - 2026-11-29
 ### Changed
 - Riprogettata la UI secondo il `ui-touch-design-system`: gerarchia cromatica a 3 livelli (Primary CTA, Warning Ambra, Neutri Slate), icone SVG vettoriali coerenti, griglie simmetriche touch-friendly e card selezionabili con spunta.
