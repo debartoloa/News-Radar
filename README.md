@@ -1,4 +1,4 @@
-# AGY Web News — PWA & SSR Aggregator (`v0.1.0`)
+# News Radar — PWA & SSR Aggregator (`v0.1.0`)
 
 Aggregatore multi-sito composto da:
 1. **PWA mobile-first** installabile su iOS, Android e Desktop (`public/`).

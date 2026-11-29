@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "AGY Web News — Aggregatore Novità & Circolari",
-  "short_name": "AGY News",
+  "name": "News Radar — Aggregatore Novità & Circolari",
+  "short_name": "News Radar",
   "description": "PWA mobile-first e renderer SSR per consultare e filtrare novità e circolari da più siti configurabili.",
   "start_url": "/",
   "scope": "/",
