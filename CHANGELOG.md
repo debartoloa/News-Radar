@@ -1,0 +1,12 @@
+# Changelog
+
+Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file.
+Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.0.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
+
+## [0.1.0] - 2026-11-29
+### Added
+- Struttura iniziale Cloudflare Pages + Pages Functions (`functions/api/feed.js`).
+- Configurazione centralizzata multi-progetto (`public/projects.config.json`) con progetto `polo-liceale-cv` preconfigurato (RSS + Scrape fallback) e template di esempio.
+- Endpoint SSR `/api/feed` con supporto `format=html` (ottimizzato per Gemini e crawler) e `format=json` (per PWA), fetch parallelo con `Promise.allSettled`, formattazione date `Europe/Rome`, estrazione link interni/Albo Argo e diagnostica esplicita degli errori.
+- PWA mobile-first (`public/index.html`, `public/app.js`, `public/style.css`, `public/manifest.json`, `public/sw.js`) con supporto iOS Standalone, ricerca istantanea, filtri temporali/priorità, gestione configurazione in `localStorage` ed export JSON.
+- Predisposizione Android TWA (`public/.well-known/assetlinks.json`) e icone PNG (`icon-192.png`, `icon-512.png`).
