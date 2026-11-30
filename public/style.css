@@ -198,7 +198,7 @@ html, body {
   max-width: 960px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 0 16px;
   gap: 8px;
 }
@@ -773,4 +773,89 @@ html, body {
   .css-selectors-box {
     grid-template-columns: 1fr;
   }
+}
+
+/* Tab Riepiloghi Email */
+.mail-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-soft);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.dot-ok {
+  background: #16a34a;
+}
+
+.dot-warn {
+  background: #f59e0b;
+}
+
+.days-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.day-pill {
+  min-width: 46px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s;
+}
+
+.day-pill:active {
+  transform: scale(0.96);
+}
+
+.day-pill.selected {
+  background: var(--primary-soft);
+  border: 2px solid var(--primary);
+  color: var(--primary);
+}
+
+.setup-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 0.96rem;
+  color: var(--text);
+  min-height: 36px;
+}
+
+.setup-summary::-webkit-details-marker {
+  display: none;
+}
+
+.setup-body {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }

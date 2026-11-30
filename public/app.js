@@ -1,4 +1,4 @@
-const APP_VERSION = 'v0.5.0';
+const APP_VERSION = 'v0.6.0';
 const SESSION_KEY = 'news_radar_session_v1';
 const ZEROCONFIG_STORAGE_KEY = 'news_radar_zeroconfig_projects_v1';
 
@@ -51,6 +51,23 @@ const dom = {
   tabButtons: document.querySelectorAll('.tab-btn'),
   tabFeed: document.getElementById('tab-feed'),
   tabConfig: document.getElementById('tab-config'),
+  tabEmail: document.getElementById('tab-email'),
+  emailKvNotice: document.getElementById('email-kv-notice'),
+  mailStatusDot: document.getElementById('mail-status-dot'),
+  mailStatusText: document.getElementById('mail-status-text'),
+  emailDestinatario: document.getElementById('email-destinatario'),
+  emailOrario: document.getElementById('email-orario'),
+  emailToggleAttivo: document.getElementById('email-toggle-attivo'),
+  emailToggleNovita: document.getElementById('email-toggle-novita'),
+  emailDaysPills: document.getElementById('email-days-pills'),
+  btnSaveEmail: document.getElementById('btn-save-email'),
+  btnTestEmail: document.getElementById('btn-test-email'),
+  emailFeedback: document.getElementById('email-feedback'),
+  setupResendKey: document.getElementById('setup-resend-key'),
+  setupCfAccount: document.getElementById('setup-cf-account'),
+  setupCfToken: document.getElementById('setup-cf-token'),
+  btnSetupCron: document.getElementById('btn-setup-cron'),
+  setupFeedback: document.getElementById('setup-feedback'),
   selectProject: document.getElementById('select-project'),
   selectHours: document.getElementById('select-hours'),
   inputSearch: document.getElementById('input-search'),
@@ -152,8 +169,20 @@ function bindEvents() {
       dom.tabFeed.classList.toggle('hidden', target !== 'feed');
       dom.tabConfig.classList.toggle('active', target === 'config');
       dom.tabConfig.classList.toggle('hidden', target !== 'config');
+      dom.tabEmail.classList.toggle('active', target === 'email');
+      dom.tabEmail.classList.toggle('hidden', target !== 'email');
     });
   });
+
+  // Eventi Tab Email
+  dom.emailToggleAttivo.addEventListener('click', () => toggleChoiceCard(dom.emailToggleAttivo));
+  dom.emailToggleNovita.addEventListener('click', () => toggleChoiceCard(dom.emailToggleNovita));
+  dom.emailDaysPills.querySelectorAll('.day-pill').forEach((pill) => {
+    pill.addEventListener('click', () => pill.classList.toggle('selected'));
+  });
+  dom.btnSaveEmail.addEventListener('click', handleSaveEmailSettings);
+  dom.btnTestEmail.addEventListener('click', handleSendTestEmail);
+  dom.btnSetupCron.addEventListener('click', handleSetupCron);
 
   dom.btnRefresh.addEventListener('click', () => fetchFeed(true));
   dom.btnRetry.addEventListener('click', () => fetchFeed(true));
@@ -318,6 +347,7 @@ async function enterDashboard() {
   populateProjectSelector();
   renderGeminiLinkBox();
   renderConfigTab();
+  await loadEmailSettings();
   await fetchFeed();
 }
 
@@ -1002,6 +1032,153 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
+}
+
+/* ============================================================================
+ * RIEPILOGHI EMAIL & AUTO-PROVISIONING CRON
+ * ========================================================================== */
+
+function toggleChoiceCard(btn, forceState = null) {
+  const next = forceState !== null ? Boolean(forceState) : !btn.classList.contains('selected');
+  btn.classList.toggle('selected', next);
+  btn.setAttribute('aria-pressed', String(next));
+}
+
+function showInlineFeedback(el, msg, isError = false) {
+  el.textContent = msg;
+  el.style.background = isError ? 'var(--danger-bg)' : 'var(--success-bg)';
+  el.style.color = isError ? 'var(--danger-text)' : 'var(--success-text)';
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 5500);
+}
+
+function updateMailStatusBadge(mailConfigured, schedulerInstalled) {
+  dom.mailStatusDot.classList.toggle('dot-ok', Boolean(mailConfigured));
+  dom.mailStatusDot.classList.toggle('dot-warn', !mailConfigured);
+  if (mailConfigured && schedulerInstalled) {
+    dom.mailStatusText.textContent = 'Motore Email & Cron: Attivi';
+  } else if (mailConfigured) {
+    dom.mailStatusText.textContent = 'Motore Email: Attivo';
+  } else {
+    dom.mailStatusText.textContent = 'Motore Email: Da inizializzare';
+  }
+}
+
+async function loadEmailSettings() {
+  const isZero = Boolean(state.session?.zeroConfig);
+  dom.emailKvNotice.classList.toggle('hidden', !isZero);
+  dom.btnSaveEmail.disabled = isZero;
+  dom.btnTestEmail.disabled = isZero;
+  dom.btnSetupCron.disabled = isZero;
+  if (isZero) {
+    updateMailStatusBadge(false, false);
+    return;
+  }
+
+  try {
+    const res = await fetch('./api/email/settings', {
+      headers: { Authorization: `Bearer ${state.session.sessionToken}` },
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+
+    dom.emailDestinatario.value = data.emailDestinatario || '';
+    dom.emailOrario.value = data.orarioInvio || '16:30';
+    toggleChoiceCard(dom.emailToggleAttivo, Boolean(data.attivo));
+    toggleChoiceCard(dom.emailToggleNovita, data.soloSeNovita !== false);
+
+    const days = Array.isArray(data.giorniAttivi) ? data.giorniAttivi : [1, 2, 3, 4, 5, 6];
+    dom.emailDaysPills.querySelectorAll('.day-pill').forEach((pill) => {
+      pill.classList.toggle('selected', days.includes(Number(pill.dataset.day)));
+    });
+
+    updateMailStatusBadge(data.mailConfigured, data.schedulerInstalled);
+  } catch (err) {
+    console.warn('Errore caricamento impostazioni email:', err);
+  }
+}
+
+async function handleSaveEmailSettings() {
+  const giorniAttivi = Array.from(dom.emailDaysPills.querySelectorAll('.day-pill.selected')).map((p) =>
+    Number(p.dataset.day)
+  );
+  const payload = {
+    emailDestinatario: dom.emailDestinatario.value.trim(),
+    orarioInvio: dom.emailOrario.value || '16:30',
+    giorniAttivi,
+    soloSeNovita: dom.emailToggleNovita.classList.contains('selected'),
+    attivo: dom.emailToggleAttivo.classList.contains('selected'),
+  };
+
+  dom.btnSaveEmail.disabled = true;
+  try {
+    const res = await fetch('./api/email/settings', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${state.session.sessionToken}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    showInlineFeedback(dom.emailFeedback, 'Pianificazione email salvata nel cloud ✓');
+  } catch (err) {
+    showInlineFeedback(dom.emailFeedback, `Errore salvataggio: ${err.message}`, true);
+  } finally {
+    dom.btnSaveEmail.disabled = false;
+  }
+}
+
+async function handleSendTestEmail() {
+  dom.btnTestEmail.disabled = true;
+  showInlineFeedback(dom.emailFeedback, 'Raccolta feed e invio email di prova in corso...');
+  try {
+    const res = await fetch('./api/email/test', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${state.session.sessionToken}`,
+      },
+      body: JSON.stringify({ emailDestinatario: dom.emailDestinatario.value.trim() }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    showInlineFeedback(dom.emailFeedback, data.message || 'Email di prova inviata ✓');
+  } catch (err) {
+    showInlineFeedback(dom.emailFeedback, `Errore invio prova: ${err.message}`, true);
+  } finally {
+    dom.btnTestEmail.disabled = false;
+  }
+}
+
+async function handleSetupCron() {
+  dom.btnSetupCron.disabled = true;
+  try {
+    const res = await fetch('./api/setup-cron', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${state.session.sessionToken}`,
+      },
+      body: JSON.stringify({
+        resendApiKey: dom.setupResendKey.value.trim(),
+        cfAccountId: dom.setupCfAccount.value.trim(),
+        cfApiToken: dom.setupCfToken.value.trim(),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+    dom.setupResendKey.value = '';
+    dom.setupCfToken.value = '';
+    updateMailStatusBadge(data.mailConfigured, data.schedulerInstalled);
+    showInlineFeedback(dom.setupFeedback, data.message || 'Motore configurato ✓');
+  } catch (err) {
+    showInlineFeedback(dom.setupFeedback, `Errore configurazione: ${err.message}`, true);
+  } finally {
+    dom.btnSetupCron.disabled = false;
+  }
 }
 
 init();

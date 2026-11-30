@@ -22,11 +22,15 @@ export function getKvClient(env) {
           return fallback;
         }
       },
-      async put(key, value) {
-        await kv.put(key, typeof value === 'string' ? value : JSON.stringify(value));
+      async put(key, value, options = undefined) {
+        await kv.put(key, typeof value === 'string' ? value : JSON.stringify(value), options);
       },
       async delete(key) {
         await kv.delete(key);
+      },
+      async list(prefix = '') {
+        const res = await kv.list({ prefix });
+        return Array.isArray(res?.keys) ? res.keys.map((k) => k.name) : [];
       },
     };
   }
@@ -50,6 +54,9 @@ export function getKvClient(env) {
     },
     async delete(key) {
       MEMORY_FALLBACK.delete(key);
+    },
+    async list(prefix = '') {
+      return Array.from(MEMORY_FALLBACK.keys()).filter((k) => k.startsWith(prefix));
     },
   };
 }

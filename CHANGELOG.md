@@ -3,6 +3,15 @@
 Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.0.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.6.0] - 2026-11-30
+### Added
+- Sistema autonomo di raccolta e invio riepiloghi **Email** pianificati via **Resend API** (`functions/_lib/mailer.js`, `functions/api/email/[[action]].js`):
+  - `GET / PUT /api/email/settings` per gestire destinatario, orario (`Europe/Rome`), giorni attivi (`Lun–Sab` default) e filtro *Solo se novità*.
+  - `POST /api/email/test` per invio immediato di prova.
+  - `POST /api/email/dispatch` (protetto da `X-Cron-Secret`) con finestra automatica 24h (Mar–Sab) / 72h (Lunedì) e prevenzione doppi invii giornalieri (`sent:<username>:<YYYY-MM-DD>`).
+- Auto-provisioning del Cron Scheduler (`POST /api/setup-cron` in `functions/api/setup-cron.js`): salva `RESEND_API_KEY` + `cronSecret` in `NEWS_RADAR_KV` e, con `cfAccountId` + `cfApiToken`, installa e programma automaticamente il micro-Worker `news-radar-scheduler` (`*/15 * * * *`) tramite Cloudflare REST API.
+- Nuova scheda **Email** nella PWA con selettore orario, pillole giorni, test immediato e pannello collassabile *Configurazione Motore Invio (Una Tantum)*.
+
 ## [0.5.0] - 2026-11-29
 ### Added
 - Nuovo endpoint `POST /api/discover` (`functions/api/discover.js`) per l'Auto-Discovery di nome sito, feed RSS/Atom dichiarati o comuni (`/feed/`, `/circolare/feed/`, `/rss.xml`, `/atom.xml`) e fallback automatico in `smart-scrape`.

@@ -17,7 +17,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=0.5.0">
+  <link rel="stylesheet" href="./style.css?v=0.6.0">
 </head>
 <body>
   <div id="app-container">
@@ -33,7 +33,7 @@
           <div>
             <h1>News Radar</h1>
             <div class="brand-sub">
-              <span class="version-badge" id="app-version-badge">v0.5.0</span>
+              <span class="version-badge" id="app-version-badge">v0.6.0</span>
               <span class="user-badge hidden" id="header-user-badge"></span>
             </div>
           </div>
@@ -69,6 +69,12 @@
             <rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>
           </svg>
           <span>Gestione Siti</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="email">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+          </svg>
+          <span>Email</span>
         </button>
       </nav>
     </header>
@@ -282,6 +288,131 @@
 
           <div id="projects-config-list" class="config-list"></div>
         </section>
+
+        <!-- TAB RIEPILOGHI EMAIL -->
+        <section id="tab-email" class="tab-panel hidden" aria-label="Riepiloghi Email">
+          <div id="email-kv-notice" class="diagnostics-banner hidden">
+            <strong>Modalità Zero-Config attiva:</strong> per salvare la pianificazione email automatica tra dispositivi e attivare il timer cloud, collega un namespace <code>NEWS_RADAR_KV</code> su Cloudflare Pages ed effettua il login.
+          </div>
+
+          <div class="controls-card">
+            <div class="config-title-row">
+              <h2 class="section-title">Riepiloghi Email Pianificati</h2>
+              <span id="mail-engine-status-pill" class="mail-status-pill">
+                <span class="status-dot dot-warn" id="mail-status-dot"></span>
+                <span id="mail-status-text">Motore Email: Da inizializzare</span>
+              </span>
+            </div>
+            <p class="muted">
+              Ricevi automaticamente le novità del giorno (e del weekend il lunedì) direttamente nella tua casella di posta.
+            </p>
+
+            <div class="symmetric-grid" style="margin-top: 12px;">
+              <div class="field-group span-2">
+                <label for="email-destinatario" class="field-label">La tua Email</label>
+                <input type="email" id="email-destinatario" class="control-input" placeholder="nome@esempio.it" autocomplete="email">
+              </div>
+
+              <div class="field-group">
+                <label for="email-orario" class="field-label">Orario di invio (Europe/Rome)</label>
+                <input type="time" id="email-orario" class="control-input" value="16:30">
+              </div>
+
+              <div class="field-group">
+                <span class="field-label">Stato Pianificazione</span>
+                <button type="button" id="email-toggle-attivo" class="choice-card" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" x2="12" y1="2" y2="12"/>
+                  </svg>
+                  <span>Invio Automatico Attivo</span>
+                  <span class="check-badge" aria-hidden="true">✓</span>
+                </button>
+              </div>
+
+              <div class="field-group span-2">
+                <span class="field-label">Giorni della settimana</span>
+                <div class="days-pills" id="email-days-pills">
+                  <button type="button" class="day-pill selected" data-day="1">Lun</button>
+                  <button type="button" class="day-pill selected" data-day="2">Mar</button>
+                  <button type="button" class="day-pill selected" data-day="3">Mer</button>
+                  <button type="button" class="day-pill selected" data-day="4">Gio</button>
+                  <button type="button" class="day-pill selected" data-day="5">Ven</button>
+                  <button type="button" class="day-pill selected" data-day="6">Sab</button>
+                  <button type="button" class="day-pill" data-day="7">Dom</button>
+                </div>
+              </div>
+
+              <div class="field-group span-2">
+                <button type="button" id="email-toggle-novita" class="choice-card selected" aria-pressed="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+                  </svg>
+                  <span>Invia solo se ci sono nuove pubblicazioni</span>
+                  <span class="check-badge" aria-hidden="true">✓</span>
+                </button>
+              </div>
+
+              <button type="button" id="btn-save-email" class="btn-cta-primary">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                  <polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+                </svg>
+                <span>Salva Pianificazione</span>
+              </button>
+
+              <button type="button" id="btn-test-email" class="btn-secondary">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="22" x2="11" y1="2" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                </svg>
+                <span>Invia Email di Prova Adesso</span>
+              </button>
+            </div>
+
+            <div id="email-feedback" class="feedback-msg hidden" role="status"></div>
+          </div>
+
+          <!-- PANNELLO COLLASSABILE CONFIGURAZIONE MOTORE INVIO -->
+          <details class="controls-card setup-details" id="email-engine-details">
+            <summary class="setup-summary">
+              <span>Configurazione Motore Invio (Una Tantum)</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m6 9 6 6 6-6"/>
+              </svg>
+            </summary>
+
+            <div class="setup-body">
+              <p class="muted">
+                Inserisci la tua chiave gratuita di <a href="https://resend.com" target="_blank" rel="noopener noreferrer">resend.com</a> per abilitare l'invio email.
+                Opzionalmente, inserisci Account ID e API Token Cloudflare per installare automaticamente il timer (Cron Worker) senza aprire la dashboard Cloudflare.
+              </p>
+
+              <div class="field-group">
+                <label for="setup-resend-key" class="field-label">Resend API Key</label>
+                <input type="password" id="setup-resend-key" class="control-input" placeholder="re_xxxxxxxxx">
+              </div>
+
+              <div class="symmetric-grid">
+                <div class="field-group">
+                  <label for="setup-cf-account" class="field-label">Cloudflare Account ID (opzionale)</label>
+                  <input type="text" id="setup-cf-account" class="control-input" placeholder="32 caratteri hex">
+                </div>
+                <div class="field-group">
+                  <label for="setup-cf-token" class="field-label">Cloudflare API Token (opzionale)</label>
+                  <input type="password" id="setup-cf-token" class="control-input" placeholder="Permesso Workers Scripts Edit">
+                </div>
+              </div>
+
+              <button type="button" id="btn-setup-cron" class="btn-cta-primary">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                <span>Salva e Attiva Motore</span>
+              </button>
+
+              <div id="setup-feedback" class="feedback-msg hidden" role="status"></div>
+            </div>
+          </details>
+        </section>
       </div>
     </main>
   </div>
@@ -340,6 +471,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=0.5.0"></script>
+  <script type="module" src="./app.js?v=0.6.0"></script>
 </body>
 </html>
