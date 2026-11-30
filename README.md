@@ -61,6 +61,7 @@ Se desideri sincronizzare i progetti tra iPhone, PC e avere un link corto `/riep
    - **Variable name:** `NEWS_RADAR_KV`
    - **KV namespace:** seleziona `NEWS_RADAR_KV` (Production e Preview).
 3. Esegui un redeploy: al riavvio l'app mostrerà automaticamente la schermata **Accedi / Crea Account**.
+4. *(Opzionale — Riepiloghi Email Automatici)*: nella scheda **Email** della PWA apri **Configurazione Motore Invio (Una Tantum)**, inserisci la tua chiave gratuita di [Resend](https://resend.com) e, se vuoi l'auto-installazione del timer, anche **Cloudflare Account ID** e **API Token** (*Workers Scripts: Edit*).
 
 *(Nota: `wrangler.toml` è intenzionalmente escluso dal repository per non bloccare il pulsante `+ Add` nella dashboard web di Cloudflare Pages.)*
 
