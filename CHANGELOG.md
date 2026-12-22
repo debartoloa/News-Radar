@@ -3,6 +3,11 @@
 Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.0.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.6.1] - 2026-12-22
+### Added
+- Tabella comparativa in `README.md` con i link diretti alla versione **Cloud** (`https://news-radar-dhc.pages.dev/`) e alla versione **Statica** (`https://debartoloa.github.io/News-Radar/`).
+- Banner informativo su GitHub Pages (`github.io`) in `public/index.html` e `public/app.js` con pulsante diretto **"Apri versione Cloud (Login & Email)"**.
+
 ## [0.6.0] - 2026-11-30
 ### Added
 - Sistema autonomo di raccolta e invio riepiloghi **Email** pianificati via **Resend API** (`functions/_lib/mailer.js`, `functions/api/email/[[action]].js`):

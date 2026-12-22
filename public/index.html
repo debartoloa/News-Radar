@@ -17,7 +17,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=0.6.0">
+  <link rel="stylesheet" href="./style.css?v=0.6.1">
 </head>
 <body>
   <div id="app-container">
@@ -33,7 +33,7 @@
           <div>
             <h1>News Radar</h1>
             <div class="brand-sub">
-              <span class="version-badge" id="app-version-badge">v0.6.0</span>
+              <span class="version-badge" id="app-version-badge">v0.6.1</span>
               <span class="user-badge hidden" id="header-user-badge"></span>
             </div>
           </div>
@@ -80,6 +80,22 @@
     </header>
 
     <main class="main-content">
+      <!-- BANNER GITHUB PAGES -> CLOUD -->
+      <div id="github-pages-banner" class="cloud-promo-banner hidden" role="region" aria-label="Avviso versione statica">
+        <div class="cloud-promo-text">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+          </svg>
+          <span>Stai usando la modalità locale (Zero-Config) su GitHub Pages</span>
+        </div>
+        <a href="https://news-radar-dhc.pages.dev/" class="btn-cta-primary btn-sm cloud-promo-link" rel="noopener noreferrer">
+          <span>Apri versione Cloud (Login &amp; Email)</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 7h10v10"/><path d="M7 17 17 7"/>
+          </svg>
+        </a>
+      </div>
+
       <!-- AVVISO KV LOCALE MANCANTE -->
       <div id="kv-warning-banner" class="diagnostics-banner hidden" role="status">
         <strong>Avviso ambiente locale:</strong> binding <code>NEWS_RADAR_KV</code> non rilevato. L'app sta usando la memoria temporanea locale (i dati si azzerano al riavvio del server).
@@ -471,6 +487,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=0.6.0"></script>
+  <script type="module" src="./app.js?v=0.6.1"></script>
 </body>
 </html>

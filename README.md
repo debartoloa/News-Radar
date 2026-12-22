@@ -1,6 +1,11 @@
 # News Radar
 
-![Versione](https://img.shields.io/badge/versione-v0.6.0-1e3a8a?style=flat-square)
+| Versione | Descrizione | Link Diretto |
+| :--- | :--- | :--- |
+| **Cloud (Consigliata)** | Login su Cloudflare KV, sincronizzazione multi-dispositivo, Email automatiche e `/riepilogo` | [https://news-radar-dhc.pages.dev/](https://news-radar-dhc.pages.dev/) |
+| **Statica (Solo locale / Zero-Config)** | Anteprima statica su GitHub Pages senza backend server-side | [https://debartoloa.github.io/News-Radar/](https://debartoloa.github.io/News-Radar/) |
+
+![Versione](https://img.shields.io/badge/versione-v0.6.1-1e3a8a?style=flat-square)
 ![Stack](https://img.shields.io/badge/stack-Vanilla%20JS%20%7C%20PWA%20%7C%20Cloudflare%20Pages-2563eb?style=flat-square)
 ![Storage](https://img.shields.io/badge/storage-Cloudflare%20KV%20%7C%20Zero--Config-16a34a?style=flat-square)
 ![Email](https://img.shields.io/badge/email-Resend%20API%20%2B%20Cron%20Worker-d97706?style=flat-square)

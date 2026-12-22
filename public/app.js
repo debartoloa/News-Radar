@@ -1,4 +1,4 @@
-const APP_VERSION = 'v0.6.0';
+const APP_VERSION = 'v0.6.1';
 const SESSION_KEY = 'news_radar_session_v1';
 const ZEROCONFIG_STORAGE_KEY = 'news_radar_zeroconfig_projects_v1';
 
@@ -34,6 +34,7 @@ const dom = {
   headerUserBadge: document.getElementById('header-user-badge'),
   headerAuthActions: document.getElementById('header-auth-actions'),
   mainTabs: document.getElementById('main-tabs'),
+  githubPagesBanner: document.getElementById('github-pages-banner'),
   authScreen: document.getElementById('auth-screen'),
   dashboardScreen: document.getElementById('dashboard-screen'),
   authTabLogin: document.getElementById('auth-tab-login'),
@@ -124,6 +125,9 @@ function transitionTo(nextState, errorMsg = '') {
 
 async function init() {
   dom.versionBadge.textContent = APP_VERSION;
+  if (window.location.hostname.endsWith('github.io') && dom.githubPagesBanner) {
+    dom.githubPagesBanner.classList.remove('hidden');
+  }
   registerServiceWorker();
   bindEvents();
 
