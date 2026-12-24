@@ -3,6 +3,13 @@
 Tutte le modifiche rilevanti a questo progetto saranno documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.0.0/) e il [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.6.2] - 2026-12-24
+### Added
+- Pulsante in-app **"Installa App"** nell'header con gestione `beforeinstallprompt`, `appinstalled`, rilevamento `standalone` e istruzioni fallback iOS/Safari e browser desktop.
+- Meta tag `<meta name="mobile-web-app-capable" content="yes">` in `public/index.html`.
+- Registrazione Service Worker esplicita con `{ scope: './' }` e logging `console.warn('SW registration failed:', err)`.
+- Suite di verifica CLI `tests/run_all.sh` e `tests/README.md`.
+
 ## [0.6.1] - 2026-12-22
 ### Added
 - Tabella comparativa in `README.md` con i link diretti alla versione **Cloud** (`https://news-radar-dhc.pages.dev/`) e alla versione **Statica** (`https://debartoloa.github.io/News-Radar/`).

@@ -10,6 +10,7 @@
   <title>News Radar — Aggregatore Multi-Utente &amp; SSR</title>
   <meta name="description" content="News Radar: piattaforma open-source PWA e SSR per aggregare novità, circolari e feed RSS/HTML su Cloudflare Pages + KV.">
   <meta name="theme-color" content="#1e3a8a">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="News Radar">
@@ -17,7 +18,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=0.6.1">
+  <link rel="stylesheet" href="./style.css?v=0.6.2">
 </head>
 <body>
   <div id="app-container">
@@ -33,13 +34,21 @@
           <div>
             <h1>News Radar</h1>
             <div class="brand-sub">
-              <span class="version-badge" id="app-version-badge">v0.6.1</span>
+              <span class="version-badge" id="app-version-badge">v0.6.2</span>
               <span class="user-badge hidden" id="header-user-badge"></span>
             </div>
           </div>
         </div>
 
-        <div id="header-auth-actions" class="header-actions hidden">
+        <div class="header-right">
+          <button type="button" id="btn-install-app" class="btn-secondary btn-sm" aria-label="Installa App">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>
+            </svg>
+            <span>Installa App</span>
+          </button>
+
+          <div id="header-auth-actions" class="header-actions hidden">
           <button type="button" id="btn-logout" class="btn-secondary btn-sm" aria-label="Esci">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>
@@ -53,6 +62,7 @@
             </svg>
             <span>Aggiorna</span>
           </button>
+          </div>
         </div>
       </div>
 
@@ -80,6 +90,9 @@
     </header>
 
     <main class="main-content">
+      <!-- BANNER ISTRUZIONI INSTALLAZIONE PWA -->
+      <div id="install-hint-banner" class="diagnostics-banner hidden" role="status" aria-live="polite"></div>
+
       <!-- BANNER GITHUB PAGES -> CLOUD -->
       <div id="github-pages-banner" class="cloud-promo-banner hidden" role="region" aria-label="Avviso versione statica">
         <div class="cloud-promo-text">
@@ -487,6 +500,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=0.6.1"></script>
+  <script type="module" src="./app.js?v=0.6.2"></script>
 </body>
 </html>

@@ -138,6 +138,14 @@ html, body {
   gap: 8px;
 }
 
+.header-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 /* Auth Screen */
 .auth-wrapper {
   max-width: 480px;

@@ -1,4 +1,4 @@
-const APP_VERSION = 'v0.6.1';
+const APP_VERSION = 'v0.6.2';
 const SESSION_KEY = 'news_radar_session_v1';
 const ZEROCONFIG_STORAGE_KEY = 'news_radar_zeroconfig_projects_v1';
 
@@ -34,6 +34,8 @@ const dom = {
   headerUserBadge: document.getElementById('header-user-badge'),
   headerAuthActions: document.getElementById('header-auth-actions'),
   mainTabs: document.getElementById('main-tabs'),
+  btnInstallApp: document.getElementById('btn-install-app'),
+  installHintBanner: document.getElementById('install-hint-banner'),
   githubPagesBanner: document.getElementById('github-pages-banner'),
   authScreen: document.getElementById('auth-screen'),
   dashboardScreen: document.getElementById('dashboard-screen'),
@@ -128,6 +130,7 @@ async function init() {
   if (window.location.hostname.endsWith('github.io') && dom.githubPagesBanner) {
     dom.githubPagesBanner.classList.remove('hidden');
   }
+  initInstallPrompt();
   registerServiceWorker();
   bindEvents();
 
@@ -151,10 +154,65 @@ async function init() {
 
 function registerServiceWorker() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
-      console.warn('Service Worker non registrato:', err);
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((err) => {
+      console.warn('SW registration failed:', err);
     });
   }
+}
+
+let deferredInstallPrompt = null;
+
+function isRunningStandalone() {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true
+  );
+}
+
+function initInstallPrompt() {
+  if (!dom.btnInstallApp) return;
+
+  if (isRunningStandalone()) {
+    dom.btnInstallApp.classList.add('hidden');
+    return;
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    dom.btnInstallApp.classList.remove('hidden');
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    dom.btnInstallApp.classList.add('hidden');
+    if (dom.installHintBanner) dom.installHintBanner.classList.add('hidden');
+  });
+
+  dom.btnInstallApp.addEventListener('click', async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      if (choice?.outcome === 'accepted') {
+        dom.btnInstallApp.classList.add('hidden');
+      }
+      return;
+    }
+
+    const isIos =
+      /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const msg = isIos
+      ? 'Apri in Safari, tocca Condividi → Aggiungi alla schermata Home.'
+      : 'Apri il menu del browser (⋮) → Installa app (no incognito).';
+
+    if (dom.installHintBanner) {
+      dom.installHintBanner.textContent = msg;
+      dom.installHintBanner.classList.remove('hidden');
+      setTimeout(() => dom.installHintBanner.classList.add('hidden'), 7000);
+    }
+  });
 }
 
 function bindEvents() {
